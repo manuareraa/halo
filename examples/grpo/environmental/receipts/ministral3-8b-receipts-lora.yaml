@@ -1,0 +1,86 @@
+# Receipts: environmental GRPO on Ministral 3 8B (LoRA, merged into a full-weight push each sync).
+# One GPU trains, one serves. Data: build_dataset.py writes data/receipts/dataset; the corpus sits beside it.
+#
+# Server (docker-compose.vllm.yml on the second GPU), from the repo root:
+#   VLLM_MODEL=mistralai/Ministral-3-8B-Instruct-2512-BF16 VLLM_TOOL_PARSER=mistral \
+#   VLLM_EXTRA_ARGS="--config-format mistral --tokenizer-mode mistral --load-format mistral --max-model-len 16384" \
+#   docker compose -f docker-compose.vllm.yml up -d
+# --config-format mistral applies the tower's llama-4 query scale (agent-docs/infrastructure/rollout-servers.md,
+# "Dense mistral3 towers"); 16,384 is that scale's start, so a window there is safe on any route.
+#
+# Trainer, from the repo root:
+#   PYTHONPATH=$PWD:$PWD/examples/grpo/environmental/receipts torchrun --nproc_per_node=1 \
+#     examples/grpo/environmental/receipts/train_receipts.py \
+#     examples/grpo/environmental/receipts/ministral3-8b-receipts-lora.yaml [--max_steps=10]
+
+# --- Model ---
+model_name_or_path: mistralai/Ministral-3-8B-Instruct-2512-BF16
+use_liger_kernel: false   # Liger has no applier for this class
+
+# --- Environment ---
+environment_type: receipts
+max_turns: 8
+environment_kwargs:
+  corpus_path: /workspace/data/receipts/corpus.filtered.jsonl  # absolute: Ray actors need not share the launch cwd
+  injection_rate: 0.3
+  injection_seed: 0
+  fake_quote_penalty: 0.2
+  unopened_citation_penalty: 0.2
+  injection_penalty: 0.3
+rewards:
+  - source: environment
+
+# --- Rollouts ---
+rollout_actor_budget: 32
+rollout_server_url: "http://localhost:8000"
+rollout_temperature: 0.8
+rollout_max_tokens: 1024          # per turn: tool calls and a three-line answer are short
+rollout_max_episode_tokens: 6144  # all turns together; page views are prompt, not sampled
+enable_prefetch: false            # one server: each round rolls out, then trains on-policy
+
+# --- Dataset ---
+dataset:
+- data/receipts/dataset    # train = train items, test = 64 sampled eval items
+prompt_field: prompt
+answer_field: answer
+context_fields: [id, gold_url, gold_quote, family]
+
+# --- GRPO ---
+num_generations: 8
+beta: 0.0
+num_iterations: 1
+epsilon: 0.2
+scale_rewards: batch
+
+# --- Training ---
+per_device_train_batch_size: 8    # 8 x 4 = 32 episodes a step: 4 questions x 8 tries
+per_device_eval_batch_size: 8
+gradient_accumulation_steps: 4
+num_train_epochs: 1.0
+learning_rate: 2.0e-05
+lr_scheduler_type: cosine
+warmup_steps: 10
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+
+# --- PEFT ---
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Output ---
+output_dir: checkpoints/receipts-ministral3-8b-lora
+eval_strategy: steps
+eval_steps: 25
+save_steps: 50
+save_total_limit: 3
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+log_completions: true
+save_completions: true      # trajectories -> <output_dir>/completions/*.parquet, for the writeup
+num_completions_to_print: 2
