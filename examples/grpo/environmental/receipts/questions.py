@@ -55,6 +55,13 @@ _VAGUE_SUBJECT = re.compile(
 _SITE_BOILERPLATE = re.compile(
     r"wikimedia|wikipedia|creative commons|privacy policy|\bdonat|\bcookies?\b|all rights reserved", re.IGNORECASE
 )
+# A crawl that drops a non-breaking space glues a number to its unit or a month to its day ("12,500km", "June1"); an
+# answer copied from such a sentence fails a model that writes the spaced form. Codes like "M62" or "240Pu" stay.
+_GLUED_ANSWER = re.compile(
+    r"\b(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|"
+    r"Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\d|\d(?:k?m|cm|mm|mi|ft|kg|lbs?|mph|kph|[kMG]W|million|billion|trillion|percent|"
+    r"personnel|revolutions|UTC|acres|tonnes|tons|miles|metres|meters|feet|people)\b"
+)
 _NOISE = re.compile(r"https?://|www\.|\||^#|^\s*[-*+]\s|^\s*\d+\.\s|\{|\}|\\")
 
 _PROMPT = """You write quiz questions for a research agent that must find the answer on the web.
@@ -116,6 +123,8 @@ def validate_item(question: str, answer: str, sentence: str, page_text: str) -> 
         return "question_length"
     if not 1 <= word_count(answer) <= MAX_ANSWER_WORDS:
         return "answer_length"
+    if _GLUED_ANSWER.search(answer):
+        return "glued_answer"
     if not _NAMED_SUBJECT.search(question):
         return "no_named_subject"
     if _VAGUE_SUBJECT.search(question):

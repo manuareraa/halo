@@ -42,7 +42,7 @@ enable_prefetch: false            # one server: each round rolls out, then train
 
 # --- Dataset ---
 dataset:
-- data/receipts/dataset    # train = train items, test = 64 sampled eval items
+- data/receipts/dataset    # train = train items, test = the 100-item select split (report lives in eval_dataset)
 prompt_field: prompt
 answer_field: answer
 context_fields: [id, gold_url, gold_quote, family]

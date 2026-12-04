@@ -168,3 +168,19 @@ def test_chat_client_retries_a_timeout_then_raises_chat_failed(tmp_path, monkeyp
     with pytest.raises(questions.ChatFailed):
         client.complete("hi", retries=2)
     assert len(attempts) == 3 and not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("answer", ["12,500km", "June1", "52.4million acres", "314MW", "97percent", "18:00UTC"])
+def test_validate_item_rejects_an_answer_glued_to_its_unit_or_day(answer):
+    sentence = f"The Hoover Dam figure recorded for the Colorado River project was {answer} in the final survey."
+    page = f"# Hoover Dam\n\n{sentence}\n"
+    question = "What figure was recorded for the Hoover Dam project in the final survey?"
+    assert questions.validate_item(question, answer, sentence, page) == "glued_answer"
+
+
+@pytest.mark.parametrize("answer", ["M62", "240Pu", "J2EE", "WFPC2", "12,500 km", "June 1", "1960s", "21st"])
+def test_validate_item_keeps_codes_and_spaced_units(answer):
+    sentence = f"The Hoover Dam figure recorded for the Colorado River project was {answer} in the final survey."
+    page = f"# Hoover Dam\n\n{sentence}\n"
+    question = "What figure was recorded for the Hoover Dam project in the final survey?"
+    assert questions.validate_item(question, answer, sentence, page) is None
