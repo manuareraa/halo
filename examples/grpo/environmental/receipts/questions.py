@@ -131,19 +131,35 @@ class TokenBudgetSpent(Exception):
     """Raised when generation has used its ``--max-total-tokens`` budget."""
 
 
-class ChatClient:
-    """Minimal OpenAI-compatible chat client that counts tokens and refuses calls past its budget."""
+class ChatFailed(Exception):
+    """Raised when one chat call still fails after its retries."""
 
-    def __init__(self, base_url: str, model: str, api_key: str, max_total_tokens: int):
+
+class ChatClient:
+    """Minimal OpenAI-compatible chat client that counts tokens, refuses calls past its budget and keeps every reply in
+    ``cache_dir``, so a rerun of the same prompts costs nothing."""
+
+    def __init__(self, base_url: str, model: str, api_key: str, max_total_tokens: int, cache_dir: Path):
         self.base_url, self.model, self.api_key = base_url.rstrip("/"), model, api_key
         self.max_total_tokens = max_total_tokens
-        self.prompt_tokens = self.completion_tokens = self.calls = 0
+        self.cache_dir = cache_dir
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.prompt_tokens = self.completion_tokens = self.calls = self.cache_hits = 0
 
     @property
     def total_tokens(self) -> int:
         return self.prompt_tokens + self.completion_tokens
 
-    def complete(self, prompt: str, retries: int = 3) -> str:
+    def complete(self, prompt: str, retries: int = 4) -> str:
+        cached = self.cache_dir / f"{hashlib.sha256(f'{self.model}|{prompt}'.encode()).hexdigest()[:24]}.txt"
+        if cached.exists():
+            self.cache_hits += 1
+            return cached.read_text()
+        reply = self._post(prompt, retries)
+        cached.write_text(reply)
+        return reply
+
+    def _post(self, prompt: str, retries: int) -> str:
         if self.total_tokens >= self.max_total_tokens:
             raise TokenBudgetSpent(f"used {self.total_tokens} tokens, budget {self.max_total_tokens}")
         body = json.dumps(
@@ -170,7 +186,14 @@ class ChatClient:
                 if e.code in (429, 500, 502, 503, 504) and attempt < retries:
                     time.sleep(2 ** (attempt + 1))
                     continue
-                raise RuntimeError(f"chat http {e.code}: {detail}") from e
+                raise ChatFailed(f"chat http {e.code}: {detail}") from e
+            except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+                # A timed-out read may still be billed, but one slow call must not end a long run.
+                if attempt < retries:
+                    logger.warning("chat call failed (%s), retry %d of %d", type(e).__name__, attempt + 1, retries)
+                    time.sleep(2 ** (attempt + 1))
+                    continue
+                raise ChatFailed(f"chat call failed after {retries} retries: {type(e).__name__}: {e}") from e
         usage = resp.get("usage") or {}
         self.prompt_tokens += usage.get("prompt_tokens", 0)
         self.completion_tokens += usage.get("completion_tokens", 0)
@@ -191,7 +214,12 @@ def generate(rows: list[dict], client: ChatClient, per_page: int, seed: int) -> 
             for start in range(0, len(cands), SENTENCES_PER_CALL):
                 batch = cands[start : start + SENTENCES_PER_CALL]
                 numbered = "\n".join(f"{i + 1}. {s}" for i, s in enumerate(batch))
-                reply = parse_reply(client.complete(_PROMPT.format(title=row["title"], sentences=numbered)))
+                try:
+                    reply = parse_reply(client.complete(_PROMPT.format(title=row["title"], sentences=numbered)))
+                except ChatFailed as e:
+                    logger.warning("page %s: batch skipped: %s", row["page_id"], e)
+                    rejects["api_error"] = rejects.get("api_error", 0) + 1
+                    continue
                 for d in reply:
                     n = d.get("n")
                     if not isinstance(n, int) or not 1 <= n <= len(batch):
@@ -237,6 +265,7 @@ def main() -> int:
     parser.add_argument("--max-pages", type=int, default=0, help="0 means every page")
     parser.add_argument("--split", choices=["train", "eval", "all"], default="all")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--cache-dir", type=Path, required=True, help="one file per reply; reruns reuse them")
     args = parser.parse_args()
 
     log_file = args.out.with_name(f"questions-{dt.datetime.now():%Y%m%d-%H%M%S}.log")
@@ -254,17 +283,18 @@ def main() -> int:
         rows = [r for r in rows if r["split"] == args.split]
     if args.max_pages:
         rows = rows[: args.max_pages]
-    client = ChatClient(args.base_url, args.model, api_key, args.max_total_tokens)
+    client = ChatClient(args.base_url, args.model, api_key, args.max_total_tokens, args.cache_dir)
     logger.info("start: %d pages, model=%s, token budget=%d", len(rows), args.model, args.max_total_tokens)
     items, rejects = generate(rows, client, args.per_page, args.seed)
     with args.out.open("w") as f:
         for item in items:
             f.write(json.dumps(item, ensure_ascii=False) + "\n")
     logger.info(
-        "done: %d items, rejects=%s, calls=%d, prompt_tokens=%d, completion_tokens=%d, log=%s",
+        "done: %d items, rejects=%s, calls=%d, cache_hits=%d, prompt_tokens=%d, completion_tokens=%d, log=%s",
         len(items),
         rejects,
         client.calls,
+        client.cache_hits,
         client.prompt_tokens,
         client.completion_tokens,
         log_file,

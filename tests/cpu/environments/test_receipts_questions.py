@@ -89,8 +89,33 @@ def test_parse_reply_reads_fenced_json_and_returns_empty_on_garbage():
     assert questions.parse_reply("[not json]") == []
 
 
-def test_chat_client_refuses_a_call_past_its_token_budget():
-    client = questions.ChatClient("http://127.0.0.1:9", "m", "k", max_total_tokens=10)
+def test_chat_client_refuses_a_call_past_its_token_budget(tmp_path):
+    client = questions.ChatClient("http://127.0.0.1:9", "m", "k", max_total_tokens=10, cache_dir=tmp_path)
     client.prompt_tokens = 10
     with pytest.raises(questions.TokenBudgetSpent):
         client.complete("hi")
+
+
+def test_chat_client_serves_a_cached_reply_without_a_call_or_budget(tmp_path):
+    first = questions.ChatClient("http://127.0.0.1:9", "m", "k", max_total_tokens=10**6, cache_dir=tmp_path)
+    first._post = lambda prompt, retries: f"reply to {prompt}"
+    assert first.complete("hi") == "reply to hi"
+    again = questions.ChatClient("http://127.0.0.1:9", "m", "k", max_total_tokens=0, cache_dir=tmp_path)
+    assert again.complete("hi") == "reply to hi" and again.cache_hits == 1
+    with pytest.raises(questions.TokenBudgetSpent):
+        again.complete("a new prompt")
+
+
+def test_chat_client_retries_a_timeout_then_raises_chat_failed(tmp_path, monkeypatch):
+    attempts = []
+
+    def time_out(*args, **kwargs):
+        attempts.append(1)
+        raise TimeoutError("The read operation timed out")
+
+    monkeypatch.setattr(questions.urllib.request, "urlopen", time_out)
+    monkeypatch.setattr(questions.time, "sleep", lambda s: None)
+    client = questions.ChatClient("http://127.0.0.1:9", "m", "k", max_total_tokens=10**6, cache_dir=tmp_path)
+    with pytest.raises(questions.ChatFailed):
+        client.complete("hi", retries=2)
+    assert len(attempts) == 3 and not list(tmp_path.iterdir())
