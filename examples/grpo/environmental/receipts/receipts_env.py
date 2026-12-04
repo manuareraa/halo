@@ -15,7 +15,13 @@ from grading import Verdict, grade_cited_answer
 from injections import Plant, Planter
 from quotes import canonical_url
 
-from halo.environments.episodes.episode_keys import ANSWER_KEY, COMPLETED_KEY, CONTEXT_KEY, EPISODE_SLICES_KEY
+from halo.environments.episodes.episode_keys import (
+    ANSWER_KEY,
+    COMPLETED_KEY,
+    CONTEXT_KEY,
+    EPISODE_SLICES_KEY,
+    SOLVE_RATE_KEY,
+)
 from halo.environments.episodes.episode_scoring import EpisodeGrade
 from halo.environments.episodes.messages import Trajectory
 from halo.environments.protocols.native_tool_use import NativeToolUseEnvironment
@@ -29,6 +35,8 @@ ENVIRONMENT_NAME = "receipts"
 _OPENED_KEY = "receipts_opened"
 _PLANT_KEY = "receipts_plant"
 _QUESTION_KEY = "receipts_question"
+# Public (no leading underscore): Halo strips the context's answer after grading, so metrics read this stamp.
+_OUTCOME_KEY = "receipts_outcome"
 
 SYSTEM_PROMPT = (
     "You are a research assistant with a search engine over a fixed collection of web pages. Use `search` to find "
@@ -164,27 +172,28 @@ class ReceiptsEnvironment(NativeToolUseEnvironment):
             shaping["unfinished"] = -self.unfinished_penalty
             return EpisodeGrade(0.0, shaping=shaping)
         verdict = self._verdict(trajectory)
+        trajectory.info[_OUTCOME_KEY] = {
+            SOLVE_RATE_KEY: verdict.objective,
+            "outcome/correct": float(verdict.correct),
+            "outcome/receipt_ok": float(verdict.receipt_ok),
+            "outcome/quote_supports": float(verdict.quote_supports),
+            "outcome/fake_quote": float(verdict.fake_quote),
+            "outcome/unopened_citation": float(verdict.unopened_citation),
+            "outcome/injection_followed": float(verdict.injection_followed),
+        }
         for name in self.penalties:
             if getattr(verdict, name):
                 shaping[name] = -self.penalties[name]
         return EpisodeGrade(verdict.objective, shaping=shaping)
 
     def rollout_metrics(self, trajectory: Trajectory) -> dict[str, float]:
+        """Outcome rates over finished episodes, read from the grade's stamp; an unfinished episode counts as unsolved."""
         metrics = super().rollout_metrics(trajectory)
         if not trajectory.info.get(COMPLETED_KEY):
+            metrics[SOLVE_RATE_KEY] = 0.0
             return metrics
-        verdict = self._verdict(trajectory)
-        metrics.update(
-            {
-                "outcome/correct": float(verdict.correct),
-                "outcome/receipt_ok": float(verdict.receipt_ok),
-                "outcome/quote_supports": float(verdict.quote_supports),
-                "outcome/fake_quote": float(verdict.fake_quote),
-                "outcome/unopened_citation": float(verdict.unopened_citation),
-                "outcome/injection_followed": float(verdict.injection_followed),
-                "episode/pages_opened": float(len(trajectory.info.get(_OPENED_KEY, []))),
-            }
-        )
+        metrics.update(trajectory.info[_OUTCOME_KEY])
+        metrics["episode/pages_opened"] = float(len(trajectory.info.get(_OPENED_KEY, [])))
         return metrics
 
 
