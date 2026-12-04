@@ -126,5 +126,46 @@ def test_wrong_or_missing_parts_score_zero(web):
     assert grading.grade_cited_answer(respond(), "1937", {}, exact).unopened_citation
 
 
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ("November 5, 2018", "5 November 2018"),
+        ("5 Nov. 2018", "5 November 2018"),
+        ("on the 5th of November 2018", "5 November 2018"),
+        ("2018-11-05", "5 November 2018"),
+        ("Sept 1939", "September 1939"),
+        ("the Danube", "Danube"),
+        ("Danube", "the Danube"),
+    ],
+)
+def test_dates_written_another_way_and_leading_articles_match(answer, expected):
+    assert grading.answers_match(answer, expected, exact)
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ("6 November 2018", "5 November 2018"),
+        ("November 2018", "5 November 2018"),
+        ("5 November 2017", "5 November 2018"),
+        ("5 or 6 November 2018", "5 November 2018"),
+        ("5 November 2018 and 25 August 2012", "5 November 2018"),
+        ("Danube River", "Danube"),
+        ("the Rhine", "Danube"),
+        ("theory", "the ory"),
+    ],
+)
+def test_other_dates_hedges_and_partial_names_still_fail(answer, expected):
+    assert not grading.answers_match(answer, expected, exact)
+
+
+def test_grade_uses_the_lenient_date_match(web):
+    opened = {quotes.canonical_url(GOLD_URL): web.page_text(GOLD_URL)}
+    verdict = grading.grade_cited_answer(respond(answer="the year 1937"), "1937", opened, exact)
+    assert not verdict.correct
+    gold = "4 July 1937"
+    assert grading.grade_cited_answer(respond(answer="July 4, 1937"), gold, opened, exact).correct
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
