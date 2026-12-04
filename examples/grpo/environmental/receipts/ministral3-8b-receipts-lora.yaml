@@ -57,12 +57,12 @@ scale_rewards: batch
 
 # --- Training ---
 per_device_train_batch_size: 1    # 1 x 64 = 64 episodes a step: 8 questions x 8 tries
-per_device_eval_batch_size: 1     # packing needs one eval trajectory per loss forward
+per_device_eval_batch_size: 1     # one eval trajectory per forward, like training
 eval_rollout_batch_size: 64       # rows per eval rollout round
 gradient_accumulation_steps: 64   # must divide by num_generations
-use_chunked_grpo_logprobs: true   # no [rows, T, 131k] logits plane; required by packing
-packed_microbatch_tokens: 16384   # rows packed into varlen bins; the longest gate 1A trajectory was ~9k tokens
-max_train_row_tokens: 16384       # memory bound on one row; a longer row leaves the batch
+use_chunked_grpo_logprobs: true   # no [rows, T, 131k] logits plane
+max_train_row_tokens: 16384       # memory bound on one row (gate 1A's longest was ~9k tokens); a longer row leaves the batch
+# No packed_microbatch_tokens: Halo refuses packing for mistral3, whose attention scales queries by row position.
 num_train_epochs: 1.0
 learning_rate: 2.0e-05
 lr_scheduler_type: cosine
