@@ -1,6 +1,6 @@
 """Receipts quote checks: what counts as a verbatim quote, a contained answer and a parsed cited answer."""
 
-import importlib.util
+import importlib
 import sys
 from pathlib import Path
 
@@ -8,11 +8,9 @@ import pytest
 
 pytestmark = pytest.mark.cpu
 
-_RECEIPTS_DIR = Path(__file__).resolve().parents[3] / "examples" / "grpo" / "environmental" / "receipts"
-_SPEC = importlib.util.spec_from_file_location("receipts_quotes", _RECEIPTS_DIR / "quotes.py")
-quotes = importlib.util.module_from_spec(_SPEC)
-sys.modules["receipts_quotes"] = quotes
-_SPEC.loader.exec_module(quotes)
+# The Receipts modules are a recipe's scripts, imported as siblings, so the recipe folder goes on the path.
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "examples" / "grpo" / "environmental" / "receipts"))
+quotes = importlib.import_module("quotes")
 
 PAGE = (
     "The **Golden Gate Bridge** is a [suspension bridge](https://en.wikipedia.org/wiki/Suspension_bridge) "

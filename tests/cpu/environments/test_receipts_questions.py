@@ -1,0 +1,96 @@
+"""Receipts item writer: which sentences become candidates, which items survive validation, and dedup."""
+
+import importlib
+import sys
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.cpu
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "examples" / "grpo" / "environmental" / "receipts"))
+questions = importlib.import_module("questions")
+
+PAGE = """# Hoover Dam
+
+Hoover Dam is a concrete arch-gravity dam in the [Black Canyon](https://en.wikipedia.org/wiki/Black_Canyon) of the
+Colorado River. It was constructed between 1931 and 1936 during the Great Depression.[4] It is short.
+
+| Height | 726 ft |
+|---|---|
+
+- Opened in 1936 by President Franklin D. Roosevelt as a public works landmark of the era.
+
+The dam impounds Lake Mead, the largest reservoir in the United States by volume when it is full.
+"""
+
+
+def test_candidates_keep_fact_sentences_and_drop_tables_lists_headings_and_short_lines():
+    cands = questions.candidate_sentences(PAGE)
+    assert "It was constructed between 1931 and 1936 during the Great Depression." in cands
+    assert any(c.startswith("Hoover Dam is a concrete arch-gravity dam in the Black Canyon") for c in cands)
+    assert not any("726" in c or "Roosevelt" in c or c.startswith("#") or c == "It is short." for c in cands)
+
+
+def test_candidate_sentences_are_verbatim_in_their_page():
+    for sentence in questions.candidate_sentences(PAGE):
+        assert questions.is_verbatim(sentence, PAGE)
+
+
+SENT = "It was constructed between 1931 and 1936 during the Great Depression."
+
+
+@pytest.mark.parametrize(
+    ("question", "answer", "reason"),
+    [
+        ("In what year was construction of Hoover Dam completed?", "1936", None),
+        ("In what year was construction of Hoover Dam completed in 1936?", "1936", "answer_in_question"),
+        ("In what year was construction of Hoover Dam completed?", "1937", "answer_not_in_sentence"),
+        ("When?", "1936", "question_length"),
+        (
+            "In what year was construction of Hoover Dam completed?",
+            "the year one thousand nine hundred",
+            "answer_length",
+        ),
+        ("", "1936", "empty"),
+        ("In what year was construction of the dam completed?", "1936", "no_named_subject"),
+    ],
+)
+def test_validate_item_names_the_first_failed_check(question, answer, reason):
+    assert questions.validate_item(question, answer, SENT, PAGE) == reason
+
+
+def test_validate_item_rejects_a_sentence_not_on_the_page():
+    made_up = "It was constructed between 1931 and 1936 by a private railway company."
+    assert questions.validate_item(
+        "Who built Hoover Dam between 1931 and 1936?", "private railway company", made_up, PAGE
+    ) == ("sentence_not_verbatim")
+
+
+def _item(prompt, quote):
+    return {"prompt": prompt, "gold_quote": quote}
+
+
+def test_drop_near_duplicates_keeps_first_of_reworded_questions_and_repeated_quotes():
+    items = [
+        _item("In what year was construction of Hoover Dam completed?", SENT),
+        _item("In what year was construction of the Hoover Dam completed?", "Another sentence about a dam in 1936."),
+        _item("Which lake does Hoover Dam impound on the Colorado River?", SENT),
+        _item("Which lake does Hoover Dam impound on the Colorado River?", "The dam impounds Lake Mead, the largest."),
+    ]
+    kept = questions.drop_near_duplicates(items)
+    assert [k["gold_quote"] for k in kept] == [SENT, "The dam impounds Lake Mead, the largest."]
+
+
+def test_parse_reply_reads_fenced_json_and_returns_empty_on_garbage():
+    reply = 'Sure:\n```json\n[{"n": 1, "question": "Q?", "answer": "A"}, "junk"]\n```'
+    assert questions.parse_reply(reply) == [{"n": 1, "question": "Q?", "answer": "A"}]
+    assert questions.parse_reply("no list here") == []
+    assert questions.parse_reply("[not json]") == []
+
+
+def test_chat_client_refuses_a_call_past_its_token_budget():
+    client = questions.ChatClient("http://127.0.0.1:9", "m", "k", max_total_tokens=10)
+    client.prompt_tokens = 10
+    with pytest.raises(questions.TokenBudgetSpent):
+        client.complete("hi")

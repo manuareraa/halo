@@ -1,19 +1,47 @@
 # Seed topics for the Receipts corpus. Each family is one split, so held-out families give the eval pages the
 # training run never saw. Queries go to Firecrawl search; the sites list keeps pages on stable, fact-dense sources.
-sites: [en.wikipedia.org, nasa.gov, usgs.gov, nps.gov, noaa.gov, britannica.com, python.org, kernel.org]
-results_per_query: 5
+sites: [en.wikipedia.org, nasa.gov, usgs.gov, nps.gov, noaa.gov, python.org, kernel.org]
+results_per_query: 15
 families:
-  - {name: space-probes, split: train, queries: ["robotic space probe mission launch", "Mars lander mission"]}
-  - {name: bridges, split: train, queries: ["suspension bridge history main span", "cantilever bridge opened"]}
-  - {name: volcanoes, split: train, queries: ["stratovolcano eruption history", "volcano last eruption elevation"]}
-  - {name: national-parks, split: train, queries: ["national park established area visitors", "national park geology history"]}
-  - {name: rivers, split: train, queries: ["river length drainage basin", "river source mouth tributaries"]}
-  - {name: chemical-elements, split: train, queries: ["chemical element discovered isotopes", "element melting point discovery"]}
-  - {name: programming-languages, split: train, queries: ["programming language first appeared designed by", "language release history"]}
-  - {name: ships, split: train, queries: ["ocean liner launched maiden voyage", "historic warship commissioned"]}
-  - {name: dams, split: train, queries: ["dam construction completed reservoir capacity", "hydroelectric dam height"]}
-  - {name: observatories, split: train, queries: ["astronomical observatory telescope built", "radio telescope dish diameter"]}
-  - {name: hurricanes, split: eval, queries: ["hurricane landfall season damage", "tropical cyclone record intensity"]}
-  - {name: lighthouses, split: eval, queries: ["lighthouse built tower height", "historic lighthouse first lit"]}
-  - {name: islands, split: eval, queries: ["island area population highest point", "volcanic island formed"]}
-  - {name: operating-systems, split: eval, queries: ["operating system kernel initial release", "Linux kernel version history"]}
+  - name: space-probes
+    split: train
+    queries: ["robotic space probe mission launch", "Mars lander mission", "outer planets flyby spacecraft", "comet asteroid sample return mission"]
+  - name: bridges
+    split: train
+    queries: ["suspension bridge history main span", "cantilever bridge opened", "cable-stayed bridge longest span", "historic arch bridge construction"]
+  - name: volcanoes
+    split: train
+    queries: ["stratovolcano eruption history", "volcano last eruption elevation", "shield volcano Hawaii eruption", "caldera supervolcano eruption"]
+  - name: national-parks
+    split: train
+    queries: ["national park established area visitors", "national park geology history", "national park wildlife designated", "national monument proclaimed"]
+  - name: rivers
+    split: train
+    queries: ["river length drainage basin", "river source mouth tributaries", "longest rivers Africa Asia", "river discharge flow rate"]
+  - name: chemical-elements
+    split: train
+    queries: ["chemical element discovered isotopes", "element melting point discovery", "noble gas discovery properties", "transition metal element history"]
+  - name: programming-languages
+    split: train
+    queries: ["programming language first appeared designed by", "language release history", "functional programming language created", "scripting language interpreter released"]
+  - name: ships
+    split: train
+    queries: ["ocean liner launched maiden voyage", "historic warship commissioned", "aircraft carrier commissioned displacement", "sailing ship built voyage history"]
+  - name: dams
+    split: train
+    queries: ["dam construction completed reservoir capacity", "hydroelectric dam height", "concrete gravity dam built", "arch dam reservoir river"]
+  - name: observatories
+    split: train
+    queries: ["astronomical observatory telescope built", "radio telescope dish diameter", "space telescope launched mirror", "optical telescope first light"]
+  - name: hurricanes
+    split: eval
+    queries: ["hurricane landfall season damage", "tropical cyclone record intensity", "Atlantic hurricane category 5", "typhoon Pacific landfall deaths"]
+  - name: lighthouses
+    split: eval
+    queries: ["lighthouse built tower height", "historic lighthouse first lit", "lighthouse keeper history station", "lighthouse automated lens"]
+  - name: islands
+    split: eval
+    queries: ["island area population highest point", "volcanic island formed", "archipelago islands area", "island discovered settled history"]
+  - name: operating-systems
+    split: eval
+    queries: ["operating system kernel initial release", "Linux kernel version history", "Unix operating system developed", "mobile operating system released"]
