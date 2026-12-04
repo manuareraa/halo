@@ -31,10 +31,30 @@ MIN_QUESTION_WORDS = 6
 MAX_QUESTION_WORDS = 40
 NEAR_DUPLICATE_JACCARD = 0.7
 SENTENCES_PER_CALL = 6
+QUESTIONS_PER_JUDGE_CALL = 20
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z\"'(])")
 _HAS_FACT = re.compile(r"\d|\b[A-Z][a-z]+\s+[A-Z][a-z]+")
 _NAMED_SUBJECT = re.compile(r"\s(?:[A-Z][\w'-]*|\d)")
+# Reference-list text (retrieval dates, footnote arrows, bibliographic marks) holds facts nobody asks about.
+_CITATION_TEXT = re.compile(
+    r"\bretrieved\b|↑|\^|\bdoi\b|\bisbn\b|\bissn\b|\bpp?\. ?\d|\bet al\.|archived from", re.IGNORECASE
+)
+# A sentence split after an initial ("President Harry S.") is cut mid-name.
+_CUT_AT_INITIAL = re.compile(r"\b[A-Z]\.$")
+# A subject named only by its kind ("the ship's", "the satellite", "this study") leaves the question unanswerable
+# without the page, and "one of the" invites several right answers.
+_VAGUE_SUBJECT = re.compile(
+    r"\b(?:the|this|that|its|her|his|their)\s+(?:ship|vessel|satellite|spacecraft|probe|mission|hurricane|storm|cyclone|"
+    r"island|bridge|dam|volcano|river|lake|telescope|observatory|lighthouse|park|element|language|system|company|"
+    r"statement|study|article|reference|referenced|case|report|paper|author|book|work|table|figure|document|"
+    r"tender|crew|project|program|programme)(?:'s)?\b|\bone of the\b",
+    re.IGNORECASE,
+)
+# Site chrome a crawl keeps (donation banners, media links) is about the website, not the subject.
+_SITE_BOILERPLATE = re.compile(
+    r"wikimedia|wikipedia|creative commons|privacy policy|\bdonat|\bcookies?\b|all rights reserved", re.IGNORECASE
+)
 _NOISE = re.compile(r"https?://|www\.|\||^#|^\s*[-*+]\s|^\s*\d+\.\s|\{|\}|\\")
 
 _PROMPT = """You write quiz questions for a research agent that must find the answer on the web.
@@ -51,6 +71,18 @@ Sentences:
 {sentences}
 
 Reply with only a JSON list: [{{"n": <sentence number>, "question": "...", "answer": "..."}}]"""
+
+_JUDGE_PROMPT = """Each numbered line is a quiz question with its answer. A reader will see only the question and must find
+the answer with a web search; they never see the page it came from.
+
+Mark a question "ok": false when the reader cannot tell what it asks about without that page: its subject is a vague
+reference ("the garrison", "the season", "the top 30 developers", "the first case"), or more than one answer would be
+right, or it asks about the website, a citation or a document rather than a real-world fact. Otherwise "ok": true.
+
+Questions:
+{questions}
+
+Reply with only a JSON list with one entry per question: [{{"n": <number>, "ok": true or false}}]"""
 
 
 def split_sentences(markdown: str) -> list[str]:
@@ -86,6 +118,14 @@ def validate_item(question: str, answer: str, sentence: str, page_text: str) -> 
         return "answer_length"
     if not _NAMED_SUBJECT.search(question):
         return "no_named_subject"
+    if _VAGUE_SUBJECT.search(question):
+        return "vague_subject"
+    if _CITATION_TEXT.search(sentence):
+        return "citation_text"
+    if _CUT_AT_INITIAL.search(sentence):
+        return "cut_at_initial"
+    if _SITE_BOILERPLATE.search(sentence):
+        return "site_boilerplate"
     if not is_verbatim(sentence, page_text):
         return "sentence_not_verbatim"
     if not contains_answer(sentence, answer):
@@ -201,6 +241,31 @@ class ChatClient:
         return resp["choices"][0]["message"].get("content") or ""
 
 
+def drop_unanswerable(items: list[dict], client: ChatClient) -> tuple[list[dict], dict[str, int]]:
+    """Keeps the items a judge call marks answerable from the question alone; an item the judge skips, a failed call
+    or a spent budget drops the items it covers, so nothing unjudged is kept."""
+    kept: list[dict] = []
+    rejects = {"judged_vague": 0, "judge_missing": 0, "judge_error": 0}
+    for start in range(0, len(items), QUESTIONS_PER_JUDGE_CALL):
+        batch = items[start : start + QUESTIONS_PER_JUDGE_CALL]
+        numbered = "\n".join(f"{i + 1}. {it['prompt']} -> {it['answer']}" for i, it in enumerate(batch))
+        try:
+            reply = parse_reply(client.complete(_JUDGE_PROMPT.format(questions=numbered)))
+        except (ChatFailed, TokenBudgetSpent) as e:
+            logger.warning("judge batch at %d dropped: %s", start, e)
+            rejects["judge_error"] += len(batch)
+            continue
+        verdicts = {d.get("n"): d.get("ok") for d in reply}
+        for i, item in enumerate(batch, start=1):
+            if verdicts.get(i) is True:
+                kept.append(item)
+            elif verdicts.get(i) is False:
+                rejects["judged_vague"] += 1
+            else:
+                rejects["judge_missing"] += 1
+    return kept, rejects
+
+
 def generate(rows: list[dict], client: ChatClient, per_page: int, seed: int) -> tuple[list[dict], dict[str, int]]:
     """Returns the kept items and a count of each rejection reason; a spent token budget ends generation early."""
     rng = random.Random(seed)
@@ -265,6 +330,7 @@ def main() -> int:
     parser.add_argument("--max-pages", type=int, default=0, help="0 means every page")
     parser.add_argument("--split", choices=["train", "eval", "all"], default="all")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--skip-judge", action="store_true", help="keep items without the answerability judge")
     parser.add_argument("--cache-dir", type=Path, required=True, help="one file per reply; reruns reuse them")
     args = parser.parse_args()
 
@@ -286,6 +352,11 @@ def main() -> int:
     client = ChatClient(args.base_url, args.model, api_key, args.max_total_tokens, args.cache_dir)
     logger.info("start: %d pages, model=%s, token budget=%d", len(rows), args.model, args.max_total_tokens)
     items, rejects = generate(rows, client, args.per_page, args.seed)
+    if not args.skip_judge:
+        before = len(items)
+        items, judge_rejects = drop_unanswerable(items, client)
+        rejects.update(judge_rejects)
+        logger.info("judge kept %d of %d items", len(items), before)
     with args.out.open("w") as f:
         for item in items:
             f.write(json.dumps(item, ensure_ascii=False) + "\n")

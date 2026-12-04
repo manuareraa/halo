@@ -67,6 +67,55 @@ def test_validate_item_rejects_a_sentence_not_on_the_page():
     ) == ("sentence_not_verbatim")
 
 
+@pytest.mark.parametrize(
+    ("question", "sentence", "reason"),
+    [
+        ("Who was the ship's First Officer on RMS Oceanic who left last?", SENT, "vague_subject"),
+        ("What category was the hurricane when it reached western Cuba?", SENT, "vague_subject"),
+        ("One of the proposed Ohio River bridge sites was which city?", SENT, "vague_subject"),
+        (
+            "When was the Mars Exploration Rover overview retrieved?",
+            "Retrieved Oct 8, 2026. 41. ↑Mars rovers.",
+            "citation_text",
+        ),
+        (
+            "On what date did President Harry Truman attend the Grand Coulee Dam ceremony?",
+            "At a ceremony on October 1, 1952, President Harry S.",
+            "cut_at_initial",
+        ),
+    ],
+)
+def test_validate_item_rejects_vague_subjects_citation_text_and_cut_sentences(question, sentence, reason):
+    assert questions.validate_item(question, "1936", sentence, PAGE) == reason
+
+
+def test_validate_item_keeps_a_named_subject_that_shares_a_kind_word():
+    question = "In what year was construction of the Hoover Dam on the Colorado River completed?"
+    assert questions.validate_item(question, "1936", SENT, PAGE) is None
+
+
+def test_validate_item_rejects_site_boilerplate():
+    sentence = "Wikimedia Commons has media related to Stone Arch Bridge (Minneapolis)."
+    question = "Which online repository hosts media about the Stone Arch Bridge in Minneapolis?"
+    assert questions.validate_item(question, "Wikimedia Commons", sentence, PAGE) == "site_boilerplate"
+
+
+def test_drop_unanswerable_keeps_only_items_judged_ok(tmp_path):
+    items = [{"prompt": f"Question {i} about Hoover Dam?", "answer": str(i)} for i in range(3)]
+    client = questions.ChatClient("http://127.0.0.1:9", "m", "k", max_total_tokens=10**6, cache_dir=tmp_path)
+    client._post = lambda prompt, retries: '[{"n": 1, "ok": true}, {"n": 2, "ok": false}]'
+    kept, rejects = questions.drop_unanswerable(items, client)
+    assert kept == items[:1]
+    assert rejects == {"judged_vague": 1, "judge_missing": 1, "judge_error": 0}
+
+
+def test_drop_unanswerable_drops_a_batch_whose_call_fails(tmp_path):
+    items = [{"prompt": "Question about Hoover Dam?", "answer": "1936"}]
+    client = questions.ChatClient("http://127.0.0.1:9", "m", "k", max_total_tokens=0, cache_dir=tmp_path)
+    kept, rejects = questions.drop_unanswerable(items, client)
+    assert kept == [] and rejects["judge_error"] == 1
+
+
 def _item(prompt, quote):
     return {"prompt": prompt, "gold_quote": quote}
 
