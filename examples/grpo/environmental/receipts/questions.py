@@ -20,7 +20,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from quotes import contains_answer, is_verbatim, normalize_text, word_count
+from quotes import contains_answer, is_verbatim, normalize_text, plain_text, word_count
 
 logger = logging.getLogger(__name__)
 
@@ -33,8 +33,6 @@ NEAR_DUPLICATE_JACCARD = 0.7
 SENTENCES_PER_CALL = 6
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z\"'(])")
-_MD_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
-_FOOTNOTE = re.compile(r"\[(?:\d+|[a-z]|citation needed|note \d+)\]", re.IGNORECASE)
 _HAS_FACT = re.compile(r"\d|\b[A-Z][a-z]+\s+[A-Z][a-z]+")
 _NAMED_SUBJECT = re.compile(r"\s(?:[A-Z][\w'-]*|\d)")
 _NOISE = re.compile(r"https?://|www\.|\||^#|^\s*[-*+]\s|^\s*\d+\.\s|\{|\}|\\")
@@ -56,14 +54,12 @@ Reply with only a JSON list: [{{"n": <sentence number>, "question": "...", "answ
 
 
 def split_sentences(markdown: str) -> list[str]:
-    """Plain sentences from page markdown: links keep their label, footnote markers go, list and table lines are
-    dropped."""
+    """Plain sentences (``plain_text``) from page markdown; heading, list and table blocks are dropped."""
     out: list[str] = []
     for block in re.split(r"\n\s*\n", markdown):
         if _NOISE.search(block.lstrip()[:3]) or "|" in block:
             continue
-        text = _FOOTNOTE.sub("", _MD_LINK.sub(r"\1", block))
-        text = re.sub(r"\s+", " ", text).strip()
+        text = plain_text(block)
         out.extend(s.strip() for s in _SENTENCE_END.split(text) if s.strip())
     return out
 

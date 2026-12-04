@@ -74,3 +74,12 @@ def test_parse_cited_answer_leaves_missing_lines_none():
 def test_canonical_url_ignores_scheme_www_fragment_and_trailing_slash():
     assert quotes.canonical_url("https://www.NPS.gov/yose/#history") == quotes.canonical_url("http://nps.gov/yose/")
     assert quotes.canonical_url("https://nps.gov/yose") != quotes.canonical_url("https://nps.gov/yell")
+
+
+def test_plain_text_drops_escaped_citation_links_and_keeps_labels_of_urls_with_parentheses():
+    raw = (
+        'Mercury is a [chemical element](https://en.wikipedia.org/wiki/Mercury_(element) "Mercury (element)").[\\[1\\]]'
+        "(https://en.wikipedia.org/wiki/Mercury#cite_note-1) Its symbol is Hg\\[edit\\] and it melts at \\-38.83 C."
+    )
+    assert quotes.plain_text(raw) == "Mercury is a chemical element. Its symbol is Hg and it melts at -38.83 C."
+    assert quotes.is_verbatim("Mercury is a chemical element. Its symbol is Hg and it melts", raw)

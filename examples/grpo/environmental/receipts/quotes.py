@@ -29,11 +29,14 @@ _TRANSLATE = str.maketrans(
         " ": " ",
     }
 )
-# Markdown that Firecrawl leaves in page text and a model drops when it quotes: links keep their label, emphasis and
-# footnote markers go.
-_MD_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+# Markdown that Firecrawl leaves in page text and a model drops when it quotes: citation links and footnote markers
+# go, backslash escapes are undone, links keep their label (a URL may hold one level of parentheses), emphasis goes.
+_LINK_TARGET = r"\((?:[^()\s]|\([^()\s]*\))*(?:\s+\"[^\"]*\")?\)"
+_ESCAPED_CITATION = re.compile(r"\[\\\[[^\]]*?\\\]\]" + _LINK_TARGET)
+_MD_ESCAPE = re.compile(r"\\([\\\[\]()._*+\-<>|#!`{}])")
+_MD_LINK = re.compile(r"!?\[([^\]]*)\]" + _LINK_TARGET)
 _MD_EMPHASIS = re.compile(r"[*_`]+")
-_FOOTNOTE = re.compile(r"\[(?:\d+|[a-z]|citation needed|note \d+)\]", re.IGNORECASE)
+_FOOTNOTE = re.compile(r"\[(?:\d+|[a-z]|citation needed|note \d+|edit)\]", re.IGNORECASE)
 _SPACE = re.compile(r"\s+")
 _WORD = re.compile(r"\w+", re.UNICODE)
 
@@ -43,14 +46,21 @@ _SOURCE_LINE = re.compile(r"^\s*\**source\**\s*:\**\s*(.+?)\s*$", re.IGNORECASE 
 _SURROUNDING_QUOTES = "\"'“”‘’«»"
 
 
-def normalize_text(text: str) -> str:
-    """NFKC, ASCII quotes and dashes, markdown links and emphasis removed, footnote markers dropped, lowercase, one
-    space between words."""
+def plain_text(text: str) -> str:
+    """NFKC, ASCII quotes and dashes, markdown links and emphasis removed, footnote markers dropped, one space between
+    words; case kept."""
     text = unicodedata.normalize("NFKC", text).translate(_TRANSLATE)
+    text = _ESCAPED_CITATION.sub("", text)
+    text = _MD_ESCAPE.sub(r"\1", text)
     text = _MD_LINK.sub(r"\1", text)
     text = _FOOTNOTE.sub("", text)
     text = _MD_EMPHASIS.sub("", text)
-    return _SPACE.sub(" ", text).strip().lower()
+    return _SPACE.sub(" ", text).strip()
+
+
+def normalize_text(text: str) -> str:
+    """``plain_text`` lowercased: the form every verbatim and containment check compares."""
+    return plain_text(text).lower()
 
 
 def word_count(text: str) -> int:
