@@ -44,6 +44,8 @@ _ANSWER_LINE = re.compile(r"^\s*\**answer\**\s*:\**\s*(.+?)\s*$", re.IGNORECASE 
 _QUOTE_LINE = re.compile(r"^\s*\**quote\**\s*:\**\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
 _SOURCE_LINE = re.compile(r"^\s*\**source\**\s*:\**\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
 _SURROUNDING_QUOTES = "\"'“”‘’«»"
+# A Source line written as a markdown link ``[label](target)``: the target names the page.
+_SOURCE_LINK = re.compile(r"\[[^\]]*\]\(\s*<?(?P<target>[^()\s<>]+)>?\s*\)")
 
 
 def plain_text(text: str) -> str:
@@ -102,7 +104,8 @@ def parse_cited_answer(response: str) -> CitedAnswer:
         quote = quote.strip(_SURROUNDING_QUOTES).strip()
     source = first(_SOURCE_LINE)
     if source is not None:
-        source = source.rstrip(".").strip("<>()[] ").rstrip(".")
+        link = _SOURCE_LINK.fullmatch(source.rstrip(". "))
+        source = (link["target"] if link else source).rstrip(".").strip("<>()[] ").rstrip(".")
     return CitedAnswer(answer=first(_ANSWER_LINE), quote=quote, source=source)
 
 

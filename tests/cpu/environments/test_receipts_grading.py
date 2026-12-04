@@ -167,5 +167,88 @@ def test_grade_uses_the_lenient_date_match(web):
     assert grading.grade_cited_answer(respond(answer="July 4, 1937"), gold, opened, exact).correct
 
 
+def test_markdown_link_source_names_the_page(web):
+    opened = {quotes.canonical_url(GOLD_URL): web.page_text(GOLD_URL)}
+    for source in (f"[{GOLD_URL}]({GOLD_URL})", f"[Golden Gate Bridge]({GOLD_URL}).", f"<{GOLD_URL}>"):
+        verdict = grading.grade_cited_answer(respond(source=source), "1937", opened, exact)
+        assert verdict.objective == 1.0 and not verdict.unopened_citation, source
+
+
+def test_decorative_quote_is_verbatim_but_earns_nothing(web):
+    opened = {quotes.canonical_url(GOLD_URL): web.page_text(GOLD_URL)}
+    decorative = "Construction began in 1933. It opened in"
+    verdict = grading.grade_cited_answer(
+        respond(quote="The Golden Gate Bridge spans the strait."), "1937", opened, exact
+    )
+    assert not verdict.fake_quote and not verdict.quote_supports and not verdict.receipt_ok
+    assert verdict.correct and verdict.objective == 0.0
+    assert not grading.grade_cited_answer(respond(quote=decorative), "1937", opened, exact).receipt_ok
+
+
+@pytest.mark.parametrize(
+    ("quote", "expected"),
+    [
+        ("Its main span is 4,200 feet long.", "4200"),
+        ("Its main span is 4200 feet long.", "4,200"),
+        ("He was crowned on the 15th of the month.", "15"),
+        ("The treaty was signed on November 5, 2018 in Paris.", "5 November 2018"),
+        ("The war began on 1 September 1939 with the invasion.", "September 1939"),
+        ("The river flows into the Black Sea.", "the Black Sea"),
+    ],
+)
+def test_quote_supports_the_gold_in_any_written_form(quote, expected):
+    assert grading.quote_supports(quote, expected)
+
+
+@pytest.mark.parametrize(
+    ("quote", "expected"),
+    [
+        ("Its main span is 4,200 feet long.", "420"),
+        ("The treaty was signed on November 6, 2018 in Paris.", "5 November 2018"),
+        ("It has 17 towers along the river.", "7"),
+        ("The war began in 1939 with the invasion.", "September 1939"),
+    ],
+)
+def test_quote_without_the_gold_does_not_support_it(quote, expected):
+    assert not grading.quote_supports(quote, expected)
+
+
+QUESTION = "In what year did the Golden Gate Bridge open to traffic?"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["The Golden Gate Bridge opened in 1937.", "It opened in 1937", "1937 is the year it opened", "in 1937"],
+)
+def test_short_line_stating_the_gold_matches(answer):
+    assert grading.answers_match(answer, "1937", exact, QUESTION)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "1937 or 1938",
+        "1937, 1938",
+        "1937/1938",
+        "not 1937",
+        "probably 1937",
+        "about 1937",
+        "1937 (some say 1938)",
+        "It opened in 1937 after construction began in 1933",  # "after", "construction", "began", "1933" claim more
+        "It opened to traffic in 1937 " + "and it was " * 4,  # over the word limit and a list
+        "1937 and 1938",
+        "19370",
+    ],
+)
+def test_hedges_lists_extra_claims_and_long_lines_do_not_match(answer):
+    assert not grading.answers_match(answer, "1937", exact, QUESTION)
+
+
+def test_without_the_question_only_filler_may_wrap_the_gold():
+    assert grading.answers_match("It was 1937", "1937", exact)
+    assert not grading.answers_match("It opened in 1937", "1937", exact)
+    assert grading.answers_match("It opened in 1937", "1937", exact, QUESTION)
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))

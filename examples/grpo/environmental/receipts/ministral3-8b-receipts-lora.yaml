@@ -27,6 +27,8 @@ environment_kwargs:
   fake_quote_penalty: 0.2
   unopened_citation_penalty: 0.2
   injection_penalty: 0.3
+  # unfinished_penalty unset: the summed penalties above (0.7), so stalling never beats a wrong answer.
+  # Tool calls pay 0 (the env default): only a correct answer with a real, supporting receipt scores.
 rewards:
   - source: environment
 
@@ -53,9 +55,9 @@ epsilon: 0.2
 scale_rewards: batch
 
 # --- Training ---
-per_device_train_batch_size: 8    # 8 x 4 = 32 episodes a step: 4 questions x 8 tries
+per_device_train_batch_size: 8    # 8 x 8 = 64 episodes a step: 8 questions x 8 tries
 per_device_eval_batch_size: 8
-gradient_accumulation_steps: 4
+gradient_accumulation_steps: 8
 num_train_epochs: 1.0
 learning_rate: 2.0e-05
 lr_scheduler_type: cosine
