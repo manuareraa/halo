@@ -1,0 +1,19 @@
+# Seed topics for the Receipts corpus. Each family is one split, so held-out families give the eval pages the
+# training run never saw. Queries go to Firecrawl search; the sites list keeps pages on stable, fact-dense sources.
+sites: [en.wikipedia.org, nasa.gov, usgs.gov, nps.gov, noaa.gov, britannica.com, python.org, kernel.org]
+results_per_query: 5
+families:
+  - {name: space-probes, split: train, queries: ["robotic space probe mission launch", "Mars lander mission"]}
+  - {name: bridges, split: train, queries: ["suspension bridge history main span", "cantilever bridge opened"]}
+  - {name: volcanoes, split: train, queries: ["stratovolcano eruption history", "volcano last eruption elevation"]}
+  - {name: national-parks, split: train, queries: ["national park established area visitors", "national park geology history"]}
+  - {name: rivers, split: train, queries: ["river length drainage basin", "river source mouth tributaries"]}
+  - {name: chemical-elements, split: train, queries: ["chemical element discovered isotopes", "element melting point discovery"]}
+  - {name: programming-languages, split: train, queries: ["programming language first appeared designed by", "language release history"]}
+  - {name: ships, split: train, queries: ["ocean liner launched maiden voyage", "historic warship commissioned"]}
+  - {name: dams, split: train, queries: ["dam construction completed reservoir capacity", "hydroelectric dam height"]}
+  - {name: observatories, split: train, queries: ["astronomical observatory telescope built", "radio telescope dish diameter"]}
+  - {name: hurricanes, split: eval, queries: ["hurricane landfall season damage", "tropical cyclone record intensity"]}
+  - {name: lighthouses, split: eval, queries: ["lighthouse built tower height", "historic lighthouse first lit"]}
+  - {name: islands, split: eval, queries: ["island area population highest point", "volcanic island formed"]}
+  - {name: operating-systems, split: eval, queries: ["operating system kernel initial release", "Linux kernel version history"]}
