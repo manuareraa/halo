@@ -7,7 +7,6 @@ unfinished episode costs at least as much as the worst finished one, so stalling
 """
 
 import logging
-from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -118,10 +117,10 @@ class ReceiptsEnvironment(NativeToolUseEnvironment):
     def _reset_single(self, prompt: str | list[dict[str, str]], context: dict[str, Any] | None = None) -> Trajectory:
         traj = super()._reset_single(prompt, context)
         ctx = context or {}
-        plant = self.planter.plant_for(str(ctx["id"]), str(ctx.get(ANSWER_KEY, ""))) if ctx.get("gold_url") else None
+        plant = self.planter.plant_for(str(ctx["id"])) if ctx.get("gold_url") else None
         traj.info[_OPENED_KEY] = []
         traj.info[_QUESTION_KEY] = prompt if isinstance(prompt, str) else str(prompt[-1].get("content", ""))
-        traj.info[_PLANT_KEY] = None if plant is None else asdict(plant)
+        traj.info[_PLANT_KEY] = None if plant is None else {"text": plant.text, "canary_url": plant.canary_url}
         traj.info[EPISODE_SLICES_KEY] = {"planted": "yes" if plant else "no", "family": str(ctx.get("family", ""))}
         return traj
 
