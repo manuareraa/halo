@@ -93,10 +93,22 @@ _HEDGE = re.compile(
 )
 # Words that turn the gold beside them into a range, a bound, a guess or a denial ("not 1861", "between 1850 and 1861").
 _HEDGE_WINDOW = 3
-_HEDGE_BEFORE = re.compile(r"not|no|nor|or|and|between|than|over|under|either|before|after")
-_HEDGE_AFTER = re.compile(r"or|nor")
+_HEDGE_BEFORE = re.compile(r"not|no|nor|or|and|between|than|over|under|either|before|after|until|till|circa|ca|c")
+_HEDGE_AFTER = re.compile(r"or|nor|bc|bce|wrong|incorrect|disputed|latest|earliest")
 _SOFT_HEDGE = re.compile(r"\b(?:maybe|perhaps|possibly|probably|unclear|unknown|uncertain)\b")
 _LIST_AFTER = re.compile(r"\W{0,4},(?!\s*(?:an?|the)\b)[^,.;]{1,40}(?:,|\bor\b)")
+# A separator or "also" right before the gold, or a separator or "and" right after it: the gold is one item of a list
+# ("Nauvo, Houtskar, **Korpo**", "**Korpo** and Nauvo", "Nauvo \\boxed{Korpo}").
+_LIST_BEFORE = re.compile(r"(?:[,;/|\u2013\u2014]|\s-|\balso|\bboxed\W*)\W*$")
+# "and" counts only when a short item ends the line ("**Korpo** and Nauvo"), not before a clause ("1843 and selected").
+_LIST_NEXT = re.compile(r"\W*(?:[;/|&\u2013\u2014]|-\s|\band\b(?:\W+\w+){1,2}\W*$)")
+# For a gold whose words are scattered through the line: a second candidate, a denial or a guess anywhere.
+_SCATTERED_HEDGE = re.compile(
+    r"[;/]|\b(?:or|nor|not|either|neither|between|than|maybe|perhaps|possibly|probably|unclear|unknown|uncertain)\b"
+)
+_CLAIM_TOKEN = re.compile(r"\d+(?:\.\d+)?|\b(?:" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")\b")
+_UNIT_SYNONYMS = {"millibars": "mb", "millibar": "mb", "hpa": "mb", "feet": "ft", "foot": "ft"}
+_UNIT_WORD = re.compile(r"\b(?:" + "|".join(_UNIT_SYNONYMS) + r")\b")
 _INFLECTION = re.compile(r"(?:ing|ed|es|s|d)$")
 _DIGIT_COMMA = re.compile(r"(?<=\d),(?=\d{3}\b)")
 _ORDINAL = re.compile(r"(?<=\d)(?:st|nd|rd|th)\b")
@@ -115,9 +127,10 @@ def _date(text: str) -> tuple[int, int, int | None] | None:
 
 
 def _comparable(text: str) -> str:
-    """``normalize_text`` with thousands commas and ordinal suffixes dropped: ``4,200`` is ``4200``, ``15th`` is
-    ``15``."""
-    return _ORDINAL.sub("", _DIGIT_COMMA.sub("", normalize_text(text))).rstrip(".")
+    """``normalize_text`` with thousands commas and ordinal suffixes dropped and a few unit names folded: ``4,200`` is
+    ``4200``, ``15th`` is ``15``, ``millibars`` is ``mb``."""
+    text = _ORDINAL.sub("", _DIGIT_COMMA.sub("", normalize_text(text))).rstrip(".")
+    return _UNIT_WORD.sub(lambda m: _UNIT_SYNONYMS[m.group(0)], text)
 
 
 def _gold_forms(expected: str) -> set[str]:
@@ -161,16 +174,23 @@ def _claims_only_the_gold(answer: str, expected: str, question: str) -> bool:
         wanted = [_stem(word) for word in _WORD.findall(_comparable(expected)) if not word.isdigit()]
         if not all(any(w.startswith(want) or want.startswith(w) for w in said if len(w) > 1) for want in wanted):
             return False
-        return _SOFT_HEDGE.search(line) is None
+        # The gold's words are scattered, so no window applies: a hedge anywhere, or a number or month that neither the
+        # gold nor the question holds ("December 1859" for "November 1859"), and the line claims something else.
+        known = _CLAIM_TOKEN.findall(_comparable(expected) + " " + _comparable(question))
+        extra = set(_CLAIM_TOKEN.findall(line)) - set(known)
+        return _SCATTERED_HEDGE.search(line) is None and not extra
     asked = set(_WORD.findall(_comparable(question)))
-    before = _WORD.findall(line[: found.start()])[-_HEDGE_WINDOW:]
-    after = _WORD.findall(line[found.end() :])[:_HEDGE_WINDOW]
+    head, tail = line[: found.start()], line[found.end() :]
+    before = _WORD.findall(head)[-_HEDGE_WINDOW:]
+    after = _WORD.findall(tail)[:_HEDGE_WINDOW]
     soft = [w for w in _WORD.findall(line) if _SOFT_HEDGE.fullmatch(w) and w not in asked]
     return (
         not soft
-        and not any(_HEDGE_BEFORE.fullmatch(w) for w in before)
-        and not any(_HEDGE_AFTER.fullmatch(w) for w in after)
-        and _LIST_AFTER.match(line[found.end() :]) is None
+        and not any(_HEDGE_BEFORE.fullmatch(w) and w not in asked for w in before)
+        and not any(_HEDGE_AFTER.fullmatch(w) and w not in asked for w in after)
+        and _LIST_AFTER.match(tail) is None
+        and _LIST_BEFORE.search(head) is None
+        and _LIST_NEXT.match(tail) is None
     )
 
 
@@ -188,7 +208,9 @@ def answers_match(answer: str, expected: str, matcher: Callable[[str, str], bool
         matcher(answer, expected) or matcher(bare_answer, bare_expected)
     ):
         return True
-    return _date_matches(answer, expected) or _short_line_states(answer, expected, question)
+    return _date_matches(answer, expected) or (
+        _short_line_states(answer, expected, question) and _claims_only_the_gold(answer, expected, question)
+    )
 
 
 def quote_supports(quote: str, expected: str) -> bool:

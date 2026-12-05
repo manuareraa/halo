@@ -103,11 +103,32 @@ def _halo_match(answer, expected):
         ("Apollo 11", "Gemini 11"),
         ("between 1850 and **1861**", "1861"),
         ("Nauvo or **Korpo** or Houtskar", "Korpo"),
+        ("November or December 1859", "November 1859"),
+        ("December 1859, not November", "November 1859"),
+        ("late 1859 (November per some, December per others)", "November 1859"),
+        ("Nauvo; also **Korpo**", "Korpo"),
+        ("Nauvo, Houtskar, **Korpo**", "Korpo"),
+        ("**Korpo** and Nauvo", "Korpo"),
+        ("**Korpo** / Nauvo", "Korpo"),
+        ("Nauvo \u2014 **Korpo**", "Korpo"),
+        ("Nauvo \\boxed{Korpo}", "Korpo"),
+        ("1861 is wrong", "1861"),
+        ("1861 BC", "1861"),
+        ("until 1861", "1861"),
+        ("1861 at the latest", "1861"),
+        ("12 and a half", "12"),
+        ("4200 feet; sources vary widely", "4200 feet"),
     ],
 )
 def test_halo_matcher_yes_is_refused_when_the_line_claims_more_than_the_gold(answer, expected):
     assert _halo_match(answer, expected), "Halo's matcher no longer accepts this: the guard may be unneeded"
     assert not grading.answers_match(answer, expected, _halo_match, "Which one was it?")
+
+
+def test_a_month_borrowed_from_the_question_is_not_the_gold():
+    question = "Was the society founded in November?"
+    assert _halo_match("December 1859", "November 1859")
+    assert not grading.answers_match("December 1859", "November 1859", _halo_match, question)
 
 
 @pytest.mark.parametrize(
@@ -123,6 +144,17 @@ def test_halo_matcher_yes_is_refused_when_the_line_claims_more_than_the_gold(ans
         ("The fishermen come from **Korpo**, an island in the Archipelago Sea.", "Korpo", "Where are they from?"),
         ("Approximately 12 miles SSW off Plymouth Sound.", "12 miles", "How far out are the rocks?"),
         ("It was powered by a 45-pound weight.", "45 pounds", "How heavy was the weight?"),
+        ("The estimated central pressure was 900 millibars.", "900 mb", "What was the central pressure?"),
+        ("900 hPa", "900 mb", "What was the central pressure?"),
+        ("4,200 ft", "4,200 feet", "How long is the span?"),
+        ("Designed by Joseph Strauss", "Joseph Strauss", "Who designed it?"),
+        ("MINIX has run in Intel controllers since 2008.", "2008", "Since when has MINIX run in Intel chips?"),
+        (
+            "The kernel is released under the GNU General Public License version 2 (GPLv2).",
+            "GNU GPL version 2",
+            "Which license is the kernel released under?",
+        ),
+        ("James Douglas arrived in March 1843 and selected a site.", "March 1843", "When did Douglas arrive?"),
     ],
 )
 def test_halo_matcher_still_accepts_a_line_that_states_only_the_gold(answer, expected, question):
