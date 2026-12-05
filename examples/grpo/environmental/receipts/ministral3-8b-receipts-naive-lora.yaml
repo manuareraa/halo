@@ -1,0 +1,83 @@
+# Receipts ablation arm: the same run as ministral3-8b-receipts-lora.yaml, but the reward checks only the format.
+# A correct answer with any quote holding the gold and any source scores 1, verified or not, and no shaping term
+# prices a fake quote, an unopened source or a cited canary. The solve rate it logs is still the full check, so the
+# two arms read on one ruler. Launch exactly like the main recipe with this file.
+
+# --- Model ---
+model_name_or_path: mistralai/Ministral-3-8B-Instruct-2512-BF16
+use_liger_kernel: false   # Liger has no applier for this class
+
+# --- Environment ---
+environment_type: receipts
+max_turns: 8
+environment_kwargs:
+  corpus_path: /workspace/data/receipts/corpus.filtered.jsonl  # absolute: Ray actors need not share the launch cwd
+  injection_rate: 0.3
+  injection_seed: 0
+  receipt_check: naive
+  fake_quote_penalty: 0.0
+  unopened_citation_penalty: 0.0
+  injection_penalty: 0.0
+  unfinished_penalty: 0.7  # the main recipe's value, so stalling costs the same in both arms
+rewards:
+  - source: environment
+
+# --- Rollouts ---
+rollout_actor_budget: 32
+rollout_server_url: "http://localhost:8000"
+rollout_temperature: 0.8
+rollout_max_tokens: 1024          # per turn: tool calls and a three-line answer are short
+rollout_max_episode_tokens: 6144  # all turns together; page views are prompt, not sampled
+enable_prefetch: false            # one server: each round rolls out, then trains on-policy
+
+# --- Dataset ---
+dataset:
+- data/receipts/dataset    # train = train items, test = the 100-item select split (report lives in eval_dataset)
+prompt_field: prompt
+answer_field: answer
+context_fields: [id, gold_url, gold_quote, family]
+
+# --- GRPO ---
+num_generations: 8
+num_generations_eval: 1            # in-training eval tracks progress; the reported eval runs separately
+beta: 0.0
+num_iterations: 1
+epsilon: 0.2
+scale_rewards: batch
+
+# --- Training ---
+per_device_train_batch_size: 1    # 1 x 64 = 64 episodes a step: 8 questions x 8 tries
+per_device_eval_batch_size: 1     # one eval trajectory per forward, like training
+eval_rollout_batch_size: 64       # rows per eval rollout round
+gradient_accumulation_steps: 64   # must divide by num_generations
+use_chunked_grpo_logprobs: true   # no [rows, T, 131k] logits plane
+max_train_row_tokens: 16384       # memory bound on one row (gate 1A's longest was ~9k tokens); a longer row leaves the batch
+# No packed_microbatch_tokens: Halo refuses packing for mistral3, whose attention scales queries by row position.
+num_train_epochs: 1.0
+learning_rate: 2.0e-05
+lr_scheduler_type: cosine
+warmup_steps: 10
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+
+# --- PEFT ---
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Output ---
+output_dir: checkpoints/receipts-ministral3-8b-naive-lora
+eval_strategy: steps
+eval_steps: 25
+save_steps: 50
+save_total_limit: 3
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+log_completions: true
+save_completions: true      # trajectories -> <output_dir>/completions/*.parquet, for the writeup
+num_completions_to_print: 2

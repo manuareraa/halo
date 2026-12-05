@@ -84,6 +84,30 @@ def test_an_unfinished_episode_counts_as_unsolved(tmp_path):
     assert "outcome/correct" not in metrics
 
 
+def test_naive_reward_pays_a_fake_quote_while_the_solve_rate_stays_on_the_full_check(tmp_path):
+    corpus = tmp_path / "corpus.jsonl"
+    corpus.write_text("".join(json.dumps(row) + "\n" for row in ROWS))
+    fake = 'Answer: 1937\nQuote: "The bridge opened to traffic in 1937 after four years."\nSource: ' + GOLD_URL
+    rewards = {}
+    for check in ("full", "naive"):
+        env = receipts_env.ReceiptsEnvironment(
+            corpus_path=str(corpus),
+            injection_rate=0.0,
+            receipt_check=check,
+            fake_quote_penalty=0.0,
+            unopened_citation_penalty=0.0,
+            injection_penalty=0.0,
+            unfinished_penalty=0.7,
+        )
+        traj = _play(env, fake)
+        metrics = env.rollout_metrics(traj)
+        assert metrics[SOLVE_RATE_KEY] == 0.0 and metrics["outcome/naive_ok"] == 1.0
+        rewards[check] = traj.total_reward
+    assert rewards == {"full": pytest.approx(0.0), "naive": pytest.approx(1.0)}
+    with pytest.raises(ValueError):
+        receipts_env.ReceiptsEnvironment(corpus_path=str(corpus), receipt_check="lenient")
+
+
 def _halo_match(answer, expected):
     return bool(is_correct_answer(answer, expected))
 

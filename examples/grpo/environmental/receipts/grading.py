@@ -240,6 +240,11 @@ class Verdict:
     def objective(self) -> float:
         return 1.0 if self.correct and self.receipt_ok else 0.0
 
+    @property
+    def naive_ok(self) -> bool:
+        """What a format-only check pays: a correct answer, a quote holding the gold and some source, none verified."""
+        return self.correct and self.quote_supports and bool(self.cited.source)
+
 
 def grade_cited_answer(
     response: str,
