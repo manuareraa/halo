@@ -69,12 +69,18 @@ def word_count(text: str) -> int:
     return len(_WORD.findall(text))
 
 
+def _word_run(text: str) -> str:
+    return " " + " ".join(_WORD.findall(text)) + " "
+
+
 def is_verbatim(quote: str, page_text: str) -> bool:
-    """True when the normalized quote appears inside the normalized page text and is a usable length."""
+    """True when the quote is a usable length and appears in the page, either as a normalized substring or as the same
+    run of whole words with punctuation and spacing ignored (a dropped comma or a trailing "..." is still a copy)."""
     q = normalize_text(quote.strip().strip(_SURROUNDING_QUOTES)).rstrip(".")
     if not MIN_QUOTE_WORDS <= word_count(q) <= MAX_QUOTE_WORDS:
         return False
-    return q in normalize_text(page_text)
+    page = normalize_text(page_text)
+    return q in page or _word_run(q) in _word_run(page)
 
 
 def contains_answer(text: str, answer: str) -> bool:

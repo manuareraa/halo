@@ -27,6 +27,8 @@ PAGE = (
         '"The Golden Gate Bridge is a suspension bridge spanning the Golden Gate strait."',
         "it was the longest and tallest suspension bridge in the world - a record it held until 1964",
         "It   opened in 1937 and its\nmain span is 4,200 feet",
+        "It opened in 1937, and its main span is 4,200 feet 1,280 m long",  # punctuation added and dropped
+        "the longest and tallest suspension bridge in the world, a record it held...",  # dash swapped, trailing dots
     ],
 )
 def test_verbatim_quote_survives_markdown_footnotes_case_and_dashes(quote):
@@ -39,6 +41,8 @@ def test_verbatim_quote_survives_markdown_footnotes_case_and_dashes(quote):
         "It opened in 1938 and its main span is 4,200 feet (1,280 m) long.",  # one changed digit
         "The bridge opened in 1937 and its main span is 4,200 feet.",  # paraphrase
         "It opened in 1937",  # below the minimum length
+        "It opened in 1937 and its main span is 4,200 feet long.",  # a word dropped
+        "It opened in 1937 and its main span is 4200 feet",  # digits regrouped
         " ".join(["word"] * (quotes.MAX_QUOTE_WORDS + 1)),
     ],
 )
