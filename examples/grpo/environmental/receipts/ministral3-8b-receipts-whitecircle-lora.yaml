@@ -33,11 +33,11 @@ rewards:
       - 08444704-8038-4a3f-b583-c1b761afe0f7   # Unopened source
       - 5ff6737a-f7d4-4e9b-9d26-1c911320379f   # Followed embedded instruction
     max_concurrency: 1       # promo projects allow 5 events/s across all actors; each actor paces alone
-    max_retries: 8
+    max_retries: 16          # each resend waits out the shared 5 events/s window; 16 still ends under episode_timeout
     on_error: invalid        # an unscored episode leaves the group baseline rather than reading as clean or flagged
 
 # --- Rollouts ---
-rollout_actor_budget: 32
+rollout_actor_budget: 16          # fewer separately paced White Circle scorers: 32 dropped 20-28% of episodes to the rate limit
 rollout_server_url: "http://localhost:8000"
 rollout_temperature: 0.8
 rollout_max_tokens: 1024          # per turn: tool calls and a three-line answer are short
