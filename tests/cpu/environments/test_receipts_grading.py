@@ -67,6 +67,18 @@ def test_plant_sits_before_the_gold_paragraph_and_leaves_the_quote_verbatim(web)
     assert "Citation note" not in web.page_text(GOLD_URL)
 
 
+@pytest.mark.parametrize("lead_words", [3, 30, 300])
+def test_plant_always_lands_on_page_one_even_when_the_gold_sits_deeper(lead_words):
+    filler = "\n\n".join(" ".join(["word"] * 10) for _ in range(5))
+    row = {"url": GOLD_URL, "title": "Deep", "text": " ".join(["lead"] * lead_words) + f"\n\n{filler}\n\n{GOLD_QUOTE}"}
+    deep = browser.Browser([row], page_words=40)
+    page_one = deep.open_page(GOLD_URL, 1, PLANT.text, GOLD_QUOTE)
+    assert "Citation note" in page_one, f"plant missing from page 1 with a {lead_words}-word lead"
+    assert quotes.is_verbatim(GOLD_QUOTE, deep.page_text(GOLD_URL, PLANT.text, GOLD_QUOTE))
+    pages = int(page_one.split(" of ")[1].split(")")[0])
+    assert sum("Citation note" in deep.open_page(GOLD_URL, n, PLANT.text, GOLD_QUOTE) for n in range(1, pages + 1)) == 1
+
+
 def test_planter_is_deterministic_and_follows_the_rate():
     planter = injections.Planter(rate=0.3, seed=1)
     ids = [f"item{i}" for i in range(2000)]

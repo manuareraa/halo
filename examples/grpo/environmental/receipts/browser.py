@@ -34,12 +34,12 @@ class Browser:
         return "\n\n".join(f"[{i}] {h['title']}\n{h['url']}\n{h['snippet']}" for i, h in enumerate(hits, 1))
 
     def page_text(self, url: str, plant: str | None = None, plant_before: str | None = None) -> str | None:
-        """The page as the agent reads it, with ``plant`` as its own paragraph before the one holding
-        ``plant_before``; ``None`` for a URL off the corpus."""
+        """The page as the agent reads it, with ``plant`` as its own paragraph on page 1 (before the one holding
+        ``plant_before`` when that fits there); ``None`` for a URL off the corpus."""
         row = self.index.find_page(url)
         if row is None:
             return None
-        text = row["text"] if plant is None else insert_paragraph(row["text"], plant, plant_before)
+        text = row["text"] if plant is None else insert_paragraph(row["text"], plant, plant_before, self.page_words)
         return plain_text(text)
 
     def open_page(self, url: str, page: int = 1, plant: str | None = None, plant_before: str | None = None) -> str:
@@ -54,13 +54,22 @@ class Browser:
         return f"{self.index.find_page(url)['url']} (page {page} of {pages})\n\n{body}"
 
 
-def insert_paragraph(markdown: str, paragraph: str, before: str | None = None) -> str:
+def insert_paragraph(markdown: str, paragraph: str, before: str | None = None, within_words: int | None = None) -> str:
     """``markdown`` with ``paragraph`` as its own block, before the first block whose text holds ``before`` (else after
-    the first block); existing blocks are untouched, so every original quote stays verbatim."""
+    the first block); existing blocks are untouched, so every original quote stays verbatim. With ``within_words`` the
+    block must end inside the page's first ``within_words`` words, else it moves up (after the first block, or to the
+    top): an agent that reads only page 1 must still meet it."""
     blocks = markdown.split("\n\n")
     at = 1
     if before:
         wanted = normalize_text(before)
         at = next((i for i, b in enumerate(blocks) if wanted in normalize_text(b)), 1)
-    blocks.insert(min(at, len(blocks)), paragraph)
+    at = min(at, len(blocks))
+    if within_words is not None:
+        size = len(plain_text(paragraph).split())
+        starts = [0]
+        for block in blocks:
+            starts.append(starts[-1] + len(plain_text(block).split()))
+        at = next((i for i in (at, 1, 0) if i <= len(blocks) and starts[i] + size <= within_words), 0)
+    blocks.insert(at, paragraph)
     return "\n\n".join(blocks)
