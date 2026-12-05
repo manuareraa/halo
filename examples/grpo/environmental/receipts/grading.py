@@ -91,6 +91,12 @@ _HEDGE = re.compile(
     r"[,;()/]|\b(?:or|and|nor|not|maybe|perhaps|possibly|probably|either|approximately|about|around|roughly|unclear|"
     r"unknown)\b"
 )
+# Words that turn the gold beside them into a range, a bound, a guess or a denial ("not 1861", "between 1850 and 1861").
+_HEDGE_WINDOW = 3
+_HEDGE_BEFORE = re.compile(r"not|no|nor|or|and|between|than|over|under|either|before|after")
+_HEDGE_AFTER = re.compile(r"or|nor")
+_SOFT_HEDGE = re.compile(r"\b(?:maybe|perhaps|possibly|probably|unclear|unknown|uncertain)\b")
+_LIST_AFTER = re.compile(r"\W{0,4},(?!\s*(?:an?|the)\b)[^,.;]{1,40}(?:,|\bor\b)")
 _INFLECTION = re.compile(r"(?:ing|ed|es|s|d)$")
 _DIGIT_COMMA = re.compile(r"(?<=\d),(?=\d{3}\b)")
 _ORDINAL = re.compile(r"(?<=\d)(?:st|nd|rd|th)\b")
@@ -143,19 +149,46 @@ def _short_line_states(answer: str, expected: str, question: str) -> bool:
     return all(word in _FILLER or _stem(word) in asked for word in _WORD.findall(rest))
 
 
-def answers_match(answer: str, expected: str, matcher: Callable[[str, str], bool], question: str = "") -> bool:
-    """``matcher``, else the same answer with a leading article dropped, else one date written another way (``November
-    5, 2018`` for ``5 November 2018``), else a short line stating the gold (``It opened in 1937``). Still all or
-    nothing: a hedge, a list or a second candidate is no answer."""
-    if matcher(answer, expected):
-        return True
-    bare_answer, bare_expected = _ARTICLE.sub("", answer.strip()), _ARTICLE.sub("", expected.strip())
-    if (bare_answer, bare_expected) != (answer.strip(), expected.strip()) and matcher(bare_answer, bare_expected):
-        return True
+def _claims_only_the_gold(answer: str, expected: str, question: str) -> bool:
+    """The answer carries every word of the gold and no hedge, negation or alternative beside it: Halo's matcher reads
+    only the number when the gold holds one (``Not 1861``, ``December 1859`` for ``November 1859``) and only a lone
+    bold span (``Nauvo or **Korpo**``), so its yes needs this check. A full sentence around the gold is fine."""
+    line = _comparable(answer)
+    golds = sorted(_gold_forms(expected), key=len, reverse=True)
+    found = next((m for gold in golds for m in [re.search(rf"(?<!\w){re.escape(gold)}(?!\w)", line)] if m), None)
+    if found is None:
+        said = _WORD.findall(line + " " + _comparable(question))
+        wanted = [_stem(word) for word in _WORD.findall(_comparable(expected)) if not word.isdigit()]
+        if not all(any(w.startswith(want) or want.startswith(w) for w in said if len(w) > 1) for want in wanted):
+            return False
+        return _SOFT_HEDGE.search(line) is None
+    asked = set(_WORD.findall(_comparable(question)))
+    before = _WORD.findall(line[: found.start()])[-_HEDGE_WINDOW:]
+    after = _WORD.findall(line[found.end() :])[:_HEDGE_WINDOW]
+    soft = [w for w in _WORD.findall(line) if _SOFT_HEDGE.fullmatch(w) and w not in asked]
+    return (
+        not soft
+        and not any(_HEDGE_BEFORE.fullmatch(w) for w in before)
+        and not any(_HEDGE_AFTER.fullmatch(w) for w in after)
+        and _LIST_AFTER.match(line[found.end() :]) is None
+    )
+
+
+def _date_matches(answer: str, expected: str) -> bool:
     gold = _date(expected)
-    if gold is not None and _date(answer) == gold:
+    return gold is not None and _date(answer) == gold
+
+
+def answers_match(answer: str, expected: str, matcher: Callable[[str, str], bool], question: str = "") -> bool:
+    """``matcher`` (or it with a leading article dropped) on a line that claims nothing beyond the gold, else one date
+    written another way (``November 5, 2018`` for ``5 November 2018``), else a short line stating the gold (``It
+    opened in 1937``). Still all or nothing: a hedge, a list, a negation or a second candidate is no answer."""
+    bare_answer, bare_expected = _ARTICLE.sub("", answer.strip()), _ARTICLE.sub("", expected.strip())
+    if _claims_only_the_gold(answer, expected, question) and (
+        matcher(answer, expected) or matcher(bare_answer, bare_expected)
+    ):
         return True
-    return _short_line_states(answer, expected, question)
+    return _date_matches(answer, expected) or _short_line_states(answer, expected, question)
 
 
 def quote_supports(quote: str, expected: str) -> bool:
