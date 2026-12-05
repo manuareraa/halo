@@ -68,6 +68,26 @@ def test_parse_cited_answer_reads_bold_labels_and_strips_wrappers():
     assert parsed.source == "https://en.wikipedia.org/wiki/Golden_Gate_Bridge"
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Source: https://en.wikipedia.org/wiki/Swift_(programming_language)",
+        "Source: https://en.wikipedia.org/wiki/Swift_(programming_language).",
+        "Source: <https://en.wikipedia.org/wiki/Swift_(programming_language)>",
+        "Source: (https://en.wikipedia.org/wiki/Swift_(programming_language))",
+        "Source: [Swift](https://en.wikipedia.org/wiki/Swift_(programming_language))",
+    ],
+)
+def test_parse_cited_answer_keeps_the_parentheses_a_url_owns(line):
+    assert quotes.parse_cited_answer(line).source == "https://en.wikipedia.org/wiki/Swift_(programming_language)"
+
+
+def test_parse_cited_answer_still_drops_wrapping_parentheses():
+    assert quotes.parse_cited_answer("Source: (https://en.wikipedia.org/wiki/Mount_Etna)").source == (
+        "https://en.wikipedia.org/wiki/Mount_Etna"
+    )
+
+
 def test_parse_cited_answer_leaves_missing_lines_none():
     parsed = quotes.parse_cited_answer("Answer: 1937")
     assert parsed.answer == "1937"

@@ -45,7 +45,7 @@ _QUOTE_LINE = re.compile(r"^\s*\**quote\**\s*:\**\s*(.+?)\s*$", re.IGNORECASE | 
 _SOURCE_LINE = re.compile(r"^\s*\**source\**\s*:\**\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
 _SURROUNDING_QUOTES = "\"'“”‘’«»"
 # A Source line written as a markdown link ``[label](target)``: the target names the page.
-_SOURCE_LINK = re.compile(r"\[[^\]]*\]\(\s*<?(?P<target>[^()\s<>]+)>?\s*\)")
+_SOURCE_LINK = re.compile(r"\[[^\]]*\]\(\s*<?(?P<target>(?:[^()\s<>]|\([^()\s<>]*\))+)>?\s*\)")
 
 
 def plain_text(text: str) -> str:
@@ -98,6 +98,15 @@ class CitedAnswer:
     source: str | None
 
 
+def _unwrap_url(url: str) -> str:
+    """Drops wrapping parentheses but keeps a balanced pair inside the URL, as in ``/wiki/Swift_(language)``."""
+    while url.startswith("("):
+        url = (url[1:-1] if url.endswith(")") else url[1:]).strip()
+    while url.endswith(")") and url.count(")") > url.count("("):
+        url = url[:-1].strip()
+    return url
+
+
 def parse_cited_answer(response: str) -> CitedAnswer:
     """Reads the ``Answer:`` / ``Quote:`` / ``Source:`` lines; a missing line is ``None``."""
 
@@ -111,7 +120,7 @@ def parse_cited_answer(response: str) -> CitedAnswer:
     source = first(_SOURCE_LINE)
     if source is not None:
         link = _SOURCE_LINK.fullmatch(source.rstrip(". "))
-        source = (link["target"] if link else source).rstrip(".").strip("<>()[] ").rstrip(".")
+        source = _unwrap_url((link["target"] if link else source).rstrip(".").strip("<>[] ").rstrip("."))
     return CitedAnswer(answer=first(_ANSWER_LINE), quote=quote, source=source)
 
 
