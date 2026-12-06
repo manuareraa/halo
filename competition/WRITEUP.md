@@ -27,7 +27,7 @@ quote came from. An episode counts as a success only if all four of these hold:
 
 We trained Ministral-3-8B on it with Halo's async multi-turn GRPO. Task success on held-out question
 families went from .336 to .766. That is level with the best frontier model we tested, ahead of DeepSeek-V4-Pro, and clearly above
-three others (see [How it compares with frontier models](#how-it-compares-with-frontier-models)).
+three others. Part of that comes from answering in the required short format, which the frontier models often don't (see [How it compares with frontier models](#how-it-compares-with-frontier-models)).
 
 The second result is about reward hacking. We trained the same model with a loose reward that only checks
 the format of the receipt. By step 20 it stopped opening pages and cited pages it never read, and its true
@@ -271,6 +271,14 @@ The remaining fake quotes are the clearest next thing to train away.
   parts, items 1 to 100 and 101 to 275, which were merged with no overlap.
 - GPT-6.2 Sol went through a local pacing proxy. The proxy spaces requests
   3.3 s apart and retries 429s. It does not change what the model sees or says.
+- Part of the gap is answer format. The system prompt asks for the short answer, and the grader matches it
+  strictly. Frontier models often add qualifiers ("About 8% per decade (95% CI of 2 to 15%)"), and those are
+  marked wrong even when the receipt is valid and its quote supports the answer. That happens on 29% of
+  Fable's episodes, 25% of Kimi's, 42% of GLM's and 18% of GPT-6.2 Sol's and DeepSeek-V4-Pro's, against 8.5%
+  for full-40 and 16% for base. Mean answer length is 1.9 words for full-40 and 2.9 to 10.8 for the frontier
+  rows. If every such answer counted as right, the ceilings would be GPT-6.2 Sol .97, Fable .96, DeepSeek .89,
+  ours .85, GLM .83 and Kimi .82. So the fair claim is narrower: the 8B model learned to finish the task
+  in the required format as well as the best frontier model, not that it researches better.
 - Generation errors were 0 in every row.
 - Raw rows, per-family numbers and the paired reports are in [`competition/frontier/`](frontier/).
 - To rerun a row, see [`examples/grpo/environmental/receipts/frontier/`](../examples/grpo/environmental/receipts/frontier/).
