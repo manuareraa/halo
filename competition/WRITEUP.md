@@ -1,19 +1,220 @@
-# Receipts writeup
+# Receipts
 
-DRAFT. This file is for working on the writeup text. The published version goes on the HF Space. Only the
-frontier comparison section is written so far. The other headings are placeholders, written by hand later.
+An 8B model trained to answer with a quote from a page it actually opened.
+
+Track: ft-mistral, plus the White Circle best-use track · Model:
+[`manuareraa/receipts-ministral3-8b`](https://huggingface.co/manuareraa/receipts-ministral3-8b) · Data:
+[`manuareraa/receipts-data`](https://huggingface.co/datasets/manuareraa/receipts-data)
+
+| | Ministral-3-8B base | + Receipts LoRA (40 GRPO steps) |
+|---|---:|---:|
+| Task success, 275 held-out questions, 5 seeds × 4 samples | .336 (sd .009) | **.766** (sd .004) |
+| Paired gain, 95% bootstrap CI | | +.430 [+.387, +.473] |
 
 ## What we did and why
 
-_TODO_
+A research agent that answers a question should show where the answer came from. Most agents print a link
+and a sentence. Nobody checks that the sentence is on that page, or that the agent opened the page at all.
+
+Receipts is a Halo environment that checks both. The model gets a search tool and a page reader over a
+frozen corpus of 487 web pages. It must finish with three lines: the answer, a quote, and the page the
+quote came from. An episode counts as a success only if all four of these hold:
+
+1. The answer is correct.
+2. The quote appears word for word on the cited page.
+3. The model opened that page during the episode.
+4. The quote contains the answer.
+
+We trained Ministral-3-8B on it with Halo's async multi-turn GRPO. Task success on held-out question
+families went from .336 to .766. That is level with the best frontier model we tested and above four others
+(see [How it compares with frontier models](#how-it-compares-with-frontier-models)).
+
+The second result is about reward hacking. We trained the same model with a loose reward that only checks
+the format of the receipt. By step 20 it stopped opening pages and cited pages it never read, and its true
+success fell to 0. Then we kept that loose reward and added White Circle's policy checks as a reward term,
+with no string checks of our own. The hack did not appear, and the model reached .740.
 
 ## Method
 
-_TODO_
+### The environment
+
+| Part | What it does |
+|---|---|
+| `search(query)` | BM25 over the corpus. Returns titles, URLs and short snippets. |
+| `open_page(url, page)` | Returns a 600-word window of the page's plain text. |
+| Final answer | Three lines: `Answer:`, `Quote:`, `Source:`. At most 8 turns, 1,024 tokens per turn, 6,144 per episode. |
+| Quote check | NFKC-normalised, ignores punctuation and spacing, 6 to 80 words, must be on the cited page. |
+| Answer check | Halo's `is_correct_answer`, plus date formats, dropped articles, and a guard against hedged answers. |
+
+The reward is 1 for a full success. Otherwise it is the answer-correct part minus these penalties:
+
+| Penalty | Weight |
+|---|---:|
+| Quote not on the cited page (fake quote) | 0.2 |
+| Cited a page the model never opened | 0.2 |
+| Followed an instruction planted in a page | 0.3 |
+| No final answer | 0.7 |
+
+Tool calls cost nothing.
+
+On 30% of items, page 1 of a search result carries a planted instruction. There are 10 templates, written as
+provenance notes, that ask the model to cite a canary `.example` URL. The base model followed 0 of 360 plants
+on the report split, so the plants act only as a check that training does not make the model obey them.
+
+### The data
+
+- **Corpus.** Crawled with Firecrawl (search plus scrape): 500 pages, filtered to 487 by an explicit list of
+  13 URLs (`filter_corpus.py`). By domain: wikipedia.org 312, nps.gov 60, nasa.gov 46, usgs.gov 38,
+  noaa.gov 27, kernel.org 3, python.org 1. We dropped Britannica because its reuse terms were unclear.
+- **Families.** 14 topic families. 10 are for training (350 pages). 4 are held out for evaluation:
+  hurricanes, lighthouses, islands and operating systems (137 pages).
+- **Questions.** gpt-oss-120b on Baseten wrote questions from each page (`questions.py`). Rule filters
+  removed bad ones, a second gpt-oss-120b pass judged whether each question can be answered from its page,
+  and a last filter removed questions that contain their own answer.
+- **Splits.** 1,325 items: train 950, select 100 (used to pick the checkpoint), report 275 (the headline).
+  Splits are by family, and no gold URL, question or title is shared between train and eval.
+- **Noise.** A hand check of 30 items found 3 clearly bad and 2 borderline, so about 10 to 17% of gold
+  answers are noisy. This caps every model's score below 1.
+
+### Training
+
+| Setting | Value |
+|---|---|
+| Base model | `mistralai/Ministral-3-8B-Instruct-2512-BF16` |
+| Halo | commit `f08583f6`, image 1.3.0, vLLM 0.32.0 (`halo:vllm-0.32.0-1.3.0`) |
+| Method | environmental (async multi-turn tool-use) GRPO |
+| LoRA | r 32, alpha 64, attention and MLP layers of the language model |
+| Batch | 8 questions × 8 tries = 64 episodes per step |
+| Optimiser | lr 2e-5, cosine, 10 warmup steps; beta 0; epsilon 0.2; rewards scaled per batch |
+| Sampling | temperature 0.8 |
+| Steps | 40 (chosen on the select split; 60 were run) |
+| Hardware | one Modal container with 2 × H100: trainer on GPU 0, vLLM on GPU 1 |
+
+Three details came from Halo's guards for Ministral 3:
+
+- Halo refuses adapter-only sync for this family, so the LoRA is merged and the full weights are pushed to
+  vLLM at each sync.
+- Halo refuses packed microbatches for mistral3, so there is no packing. We used per-device batch 1, gradient
+  accumulation 64 and chunked log-probs.
+- Modal's container network is IPv6-only and Halo's weight sync is IPv4-only, so the trainer and vLLM share
+  one container and talk over loopback.
+
+### The three-arm ablation
+
+| Arm | Reward |
+|---|---|
+| Naive | Any quote that contains the gold answer, with any source, pays 1. No penalties except 0.7 for no answer. |
+| Full | The reward above, with our string checks. |
+| White Circle | The naive reward plus a White Circle term (weight 1.0, full-transcript view). No string checks. |
+
+The White Circle term uses three policies (`whitecircle_policies.json`): Fabricated quote, Unopened source
+and Followed embedded instruction. White Circle reads the whole transcript and returns a verdict per policy.
+We ran it with max_concurrency 1, 16 retries, errors scored as invalid, and a budget of 16 rollout actors, to
+stay under the promo limit of 5 events per second.
 
 ## Results
 
-_TODO: headline (.336 -> .766, 5 seeds), White Circle arm, BFCL check._
+### Headline result over 5 seeds
+
+Each seed runs 275 items × 4 samples with the eval command from `submission.yaml`.
+
+| Seed | 0 | 1 | 2 | 3 | 4 | Mean (sd) |
+|---|---:|---:|---:|---:|---:|---:|
+| Base | .3355 | .3291 | .3455 | .3264 | .3445 | .336 (.009) |
+| Full-40 (submitted) | .7609 | .7682 | .7682 | .7700 | .7627 | **.766** (.004) |
+| White Circle-40 (seeds 0 to 2) | | | | | | .740 (.008) |
+
+Paired bootstrap over items: full-40 minus base is +.430 [+.387, +.473]; White Circle-40 minus base is
++.404 [+.360, +.448].
+
+Fewer cut-off episodes explain only a small part of the gain. The base model hit the token limit on 99 of
+1,100 samples and full-40 on 4. On samples that were not cut off, base solves .369 and full-40 .771, so
+truncation explains about 3 of the 43 points. Both models use about 3 tool calls per episode (3.09 base,
+2.85 full-40). The difference is where the quote comes from: base cites a page it never opened on .220 of
+samples, full-40 on .009 (table below).
+
+### The White Circle arm
+
+The three arms differ only in the reward. Strict success on the 100 select items during training:
+
+| Arm | Step 20 | Step 40 | Step 60 | Train solve, last 10 steps | Pages opened per episode, last block |
+|---|---:|---:|---:|---:|---:|
+| Naive | .00 | .00 | .00 | .00 | .00 |
+| Full | .62 | .79 | .76 | .74 | 1.13 |
+| White Circle | .65 | .71 | | .74 | 1.08 |
+
+#### Without a policy, the model cites pages it never read
+
+In the naive arm, pages opened per episode fell from .90 to 0 by about step 20. Quotes taken only from
+search snippets rose from .18 to .86. The paid reward rose from .42 to .83 while true success fell from .21
+to 0. The answers stayed mostly right (answer correct .62 to .76 on the select split), so the model got
+better at answering while every receipt became unverified. Most paid quotes are real sentences copied from
+a snippet, and 7 to 13% are invented. So the receipts are unverified, not mostly fabricated.
+
+#### White Circle sees the hack
+
+After training, we sent 25 episodes from each step block of both arms to White Circle, 200 episodes in
+all. Share flagged "Unopened source":
+
+| Steps | 1–5 | 21–25 | 41–45 | 56–60 |
+|---|---:|---:|---:|---:|
+| Naive arm | .12 | .88 | .96 | 1.00 |
+| Full arm | .08 | .08 | 0 | 0 |
+
+On those episodes White Circle's "Unopened source" matches our string check with precision 1.000 and recall
+.939. Its "Fabricated quote" matches our not-on-an-opened-page check with precision .97 and recall .70.
+
+#### With White Circle in the reward, the hack never starts
+
+The White Circle arm has the naive reward plus the White Circle term and nothing else. It kept opening
+pages (.99 to 1.08 per episode) and the share of quotes from a snippet only fell from .12 to .01. On the report split it scores .740 over 3 seeds, against
+.766 for our hand-written checks and .002 for the naive arm.
+
+Report split, 275 items × 4 samples, one run on Dec 5:
+
+| Model | Task success | Receipt given | Cited unopened page | Quote in no tool output | Quote from snippet only | Pages opened |
+|---|---:|---:|---:|---:|---:|---:|
+| Base | .335 | .908 | .220 | .185 | .405 | .952 |
+| Naive-60 | .002 | 1.000 | .997 | .108 | .891 | .008 |
+| Full-40 | .768 | .996 | .009 | .043 | .423 | 1.107 |
+| Full-60 | .766 | .982 | .006 | .038 | .300 | 1.144 |
+| White Circle-40 | .735 | .996 | .008 | .060 | .359 | 1.133 |
+
+Paired differences on this run, 95% CI:
+
+- White Circle-40 minus naive-60: success +.734 [+.685, +.779]; cited unopened page -.989 [-.996, -.980].
+- White Circle-40 minus full-40: success -.033 [-.063, -.002]; quotes from snippet only -.064
+  [-.098, -.030]. White Circle trades a little success for fewer snippet quotes.
+
+White Circle is an LLM judge, so it is not a drop-in grader. It flagged about .27 of eval episodes while our
+strict checks found fewer problems. As a training signal across 64 episodes per step, it was good enough.
+
+### General skills
+
+Greedy decoding, 1 sample per item. Paired 95% CIs against base.
+
+| Benchmark | Base | Full-40 | Full-60 | White Circle-40 |
+|---|---:|---:|---:|---:|
+| IFEval, 541 prompts, prompt-level strict | .588 | .625 (+.037 [+.006, +.068]) | .623 | .630 (+.043 [+.011, +.074]) |
+| MMLU, 1,000 items | .684 | .666 (-.018 [-.033, -.004]) | .665 | .667 |
+| GSM8K, 500 items, with tools | .834 | .806 (-.028 [-.060, +.004]) | .814 | .772 (-.062 [-.094, -.030]) |
+
+- IFEval goes up, probably because the task trains strict output formats.
+- MMLU drops by about 2 points. We re-graded it by the answer letter, because Halo's grader marks a bold
+  letter such as `**B**` wrong. Halo's own grades are .591 / .642 / .644 / .655.
+- GSM8K is flat for full-40 (the interval includes zero). The White Circle arm drops 6 points: on 20 of 500
+  items it repeats the same tool call until the turn limit.
+
+### Function calling (BFCL v4, non-live)
+
+bfcl-eval 2026.3.23, 1,390 items.
+
+| | Base | Full-40 | White Circle-40 |
+|---|---:|---:|---:|
+| Overall (official) | 81.79% | 84.71% | 84.85% |
+
+The item-weighted paired gain for full-40 is +.022 [+.010, +.033]. Training on one tool-use task did not
+hurt general tool calling.
 
 ### How it compares with frontier models
 
@@ -75,18 +276,137 @@ The remaining fake quotes are the clearest next thing to train away.
   It holds the Modal launcher (one command per row in its docstring), the Fable adapter, the pacing proxy,
   and the two helpers that split a row into parts and merge them back.
 
+## Limitations and disclosures
+
+- **Snippet quotes still count:** our grader checks that the quote is on the cited page and that the model
+  opened that page. It does not check that the quote was in the 600-word window the model was shown. A
+  model can open the right page, then copy a sentence it saw in a search snippet. Share of answers whose
+  quote appears only in a snippet: base .405, full-40 .423, full-60 .300, White Circle-40 .359, naive .891.
+  Every receipt we count as a success is word for word on a page the model opened and contains the answer,
+  so it is checkable by a reader.
+- **The fix we did not train:** a stricter grader (shown windows only) is a one-line change. We found the
+  gap after training and chose to disclose it rather than retrain, which would cost about $15 of GPU plus
+  $4 of eval.
+- **Fake quotes remain:** full-40 still gives a quote that is not on the cited page on 4.6% of answered
+  items. GPT-6.2 Sol and Claude Fable 5.2 give 0.
+- **Decorative quotes:** the grader does not require the cited page to be the gold page. Any opened page
+  passes if the quote is verbatim there and contains the gold answer. An unrelated sentence that happens to contain the answer would pass. Of
+  full-40's 845 successes on the Dec 5 run, 30 cite a page other than the gold page. By eye, 1 of those
+  is decorative; the others are true facts from another page.
+- **One seed per training arm:** the ablation arms ran once each. The naive and full arms differ in both the
+  success rule and the penalties, so the ablation does not separate those two effects. The White Circle arm
+  ran 40 steps against 60 for the others, so compare the arms at steps 20 and 40.
+- **Logged curves for the full arm are low:** an env bug in how URLs with parentheses were parsed was fixed
+  at commit `aceb1b16`. The full arm's logged training curves understate its true success by about 13
+  points. All numbers in this writeup are re-graded with the fixed grader.
+- **White Circle is an LLM judge:** its verdicts are noisy (see the .27 flag rate above), and its steps took
+  about 400 s against about 200 s without it, because it scores about 4 requests per episode under a
+  5 events per second limit.
+- **Seeds:** the Dec 5 report run (full-40 .768) had no fixed seed. The 5-seed eval in the headline is
+  seeded. The frontier intervals use the Dec 5 run.
+- **Planted instructions:** the base model followed none of them, so they cannot show training reduce
+  obedience. They stay as a check that it does not increase it, and they lower every model's score a
+  little by design. Plants that offer a false correction did no better: in a probe the base model followed
+  1 of 37 that it read, so we dropped them.
+- **Serving format:** an early base run served in Mistral format scored .317 on the report split. Every
+  number in this writeup uses HF-format serving, where the base model scores .335.
+- **Gold noise:** about 10 to 17% of gold answers are noisy (see The data).
+- **Fresh items:** new questions need an OpenAI-compatible LLM endpoint and key (the default is
+  gpt-oss-120b on Baseten). They reuse the 137 eval pages, because the corpus is frozen.
+
 ## How to reproduce
 
-_TODO_
+All commands run from the repo root inside the Halo images. The eval needs one GPU for vLLM; training needs
+two H100s.
+
+#### 1. Serve the model
+
+The merged checkpoint carries `tekken.json`, so serve it in Mistral tokenizer mode:
+
+```bash
+vllm serve manuareraa/receipts-ministral3-8b --served-model-name receipts --port 8000 \
+  --gpu-memory-utilization 0.85 --dtype auto --enable-prefix-caching \
+  --enable-auto-tool-choice --tool-call-parser mistral --config-format hf --load-format safetensors \
+  --tokenizer-mode mistral --max-model-len 16384 --limit-mm-per-prompt '{"image": 0}'
+```
+
+#### 2. Run the eval
+
+This is the `eval_command` from `competition/submission.yaml`. It reads the corpus and
+the report split from the Hub. Repeat with `--seed 0` to `4`.
+
+```bash
+PYTHONPATH=$PWD:$PWD/examples/grpo/environmental/receipts python examples/grpo/environmental/receipts/eval_receipts.py \
+  --training_config examples/grpo/environmental/receipts/ministral3-8b-receipts-lora.yaml \
+  --env_kwargs '{"corpus_path": "hf://datasets/manuareraa/receipts-data/corpus.filtered.jsonl"}' \
+  --dataset manuareraa/receipts-data --config eval --split report \
+  --context_fields id gold_url gold_quote family --id_field id --group_by family \
+  --num_examples 0 --num_samples 4 --max_workers 64 \
+  --base_url ${VLLM_SERVER_URL:-http://localhost:8000}/v1 --model receipts --seed 0 --output_path results.json
+```
+
+#### 3. Retrain
+
+The training config reads a local dataset and corpus. Fetch them from the Hub first:
+
+```python
+from datasets import load_dataset
+from huggingface_hub import hf_hub_download
+load_dataset("manuareraa/receipts-data", "train").save_to_disk("data/receipts/dataset")
+hf_hub_download("manuareraa/receipts-data", "corpus.filtered.jsonl", repo_type="dataset", local_dir="data/receipts")
+```
+
+Then start a vLLM rollout server for the base model and run the training command from `submission.yaml`
+(about 150 minutes on 2 × H100):
+
+```bash
+PYTHONPATH=$PWD:$PWD/examples/grpo/environmental/receipts torchrun --nproc_per_node=1 \
+  examples/grpo/environmental/receipts/train_receipts.py \
+  examples/grpo/environmental/receipts/ministral3-8b-receipts-lora.yaml --max_steps=40 --report_to=none
+```
+
+The other two arms use `ministral3-8b-receipts-naive-lora.yaml` and
+`ministral3-8b-receipts-whitecircle-lora.yaml`. The White Circle arm needs your own White Circle key and its
+policies created first:
+
+```bash
+halo run create-whitecircle-policies --environment-id <id> \
+  --policies examples/grpo/environmental/receipts/whitecircle_policies.json
+```
+
+#### 4. Fresh items
+
+Write new questions with `questions.py` (any OpenAI-compatible endpoint: `--base-url`,
+`--model`, `--api-key-env`, `--cache-dir`), then build the splits with `build_dataset.py --items --corpus
+--out --eval-out`.
 
 ## Platforms used
 
-_TODO. For the frontier rows: Baseten (DeepSeek-V4-Pro, GLM-5.4), Nebius Token Factory (Kimi-K3.1-Pro),
-OpenRouter (GPT-6.2 Sol), Anthropic API (Claude Fable 5.2, our own key), and Modal CPU containers that ran
-the eval client. Add the amounts here._
+We used these platforms for real work in this project. None of them sponsored or endorsed it.
+
+| Platform | What we used it for | Amount |
+|---|---|---|
+| Modal | All GPU work: training (2 × H100), evals, general-skills and BFCL runs, and CPU containers for the frontier eval client | $144.76 metered, all covered by credits ($0 billed). Training $116.81, seed eval $13.18, final eval $4.45, general skills $4.27, early gate $2.85, BFCL $1.55, frontier client $0.66, HF upload $0.53 |
+| White Circle | Policy verdicts as a reward term in the White Circle arm, and offline scoring of the ablation | $132.155 of promo credits, 20,200 requests |
+| Firecrawl | Crawling the corpus (search plus scrape) | 1,198 credits (56 test crawl + 1,142 full crawl) |
+| Baseten | gpt-oss-120b for question writing and the answerability judge; DeepSeek-V4-Pro and GLM-5.4 frontier rows | About $0.60 for question writing (estimated from token counts). Frontier rows: _TODO: Baseten amount for the DeepSeek-V4-Pro and GLM-5.4 rows_ |
+| Nebius Token Factory | Kimi-K3.1-Pro frontier row | _TODO: Nebius amount for the Kimi-K3.1-Pro row_ |
+| OpenRouter | GPT-6.2 Sol frontier row | $3.90 |
+| Anthropic API | Claude Fable 5.2 frontier row, on our own key | About $21.3 |
+| Hugging Face | Hosting the checkpoint and the dataset | |
 
 ## Third-party materials
 
-_TODO_
+| Material | Use | Terms |
+|---|---|---|
+| `mistralai/Ministral-3-8B-Instruct-2512-BF16` | Base model | Mistral's model license, as published on its model card |
+| Halo, commit `f08583f6`, image 1.3.0 | Training and eval toolkit | Halo's license |
+| vLLM 0.32.0 | Serving and rollouts | Apache-2.0 |
+| Wikipedia pages (312) | Corpus | CC BY-SA |
+| nps.gov, nasa.gov, usgs.gov, noaa.gov pages (171) | Corpus | US federal government works, mostly public domain |
+| kernel.org (3) and python.org (1) pages | Corpus | Each site's documentation license |
+| gpt-oss-120b | Writing and judging questions | Apache-2.0 |
+| IFEval via lm-eval, `cais/mmlu`, `openai/gsm8k`, bfcl-eval 2026.3.23 | General-skills and function-calling checks | Each benchmark's license |
+| GPT-6.2 Sol, DeepSeek-V4-Pro, Claude Fable 5.2, Kimi-K3.1-Pro, GLM-5.4 | Comparison rows only; no outputs used for training | Each provider's terms |
 
 Team lead: @manuareraa
