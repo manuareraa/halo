@@ -26,8 +26,8 @@ quote came from. An episode counts as a success only if all four of these hold:
 4. The quote contains the answer.
 
 We trained Ministral-3-8B on it with Halo's async multi-turn GRPO. Task success on held-out question
-families went from .336 to .766. That is level with the best frontier model we tested and above four others
-(see [How it compares with frontier models](#how-it-compares-with-frontier-models)).
+families went from .336 to .766. That is level with the best frontier model we tested, ahead of DeepSeek-V4-Pro, and clearly above
+three others (see [How it compares with frontier models](#how-it-compares-with-frontier-models)).
 
 The second result is about reward hacking. We trained the same model with a loose reward that only checks
 the format of the receipt. By step 20 it stopped opening pages and cited pages it never read, and its true
@@ -235,7 +235,8 @@ expensive. Our checkpoints are 4 samples per item, averaged over seeds 0 to 4.
 - **How the intervals are made:** an item-paired bootstrap that resamples the 275 items. It compares the
   full-40 eval run from Dec 5 (.768) with each frontier row (`compare_evals.py`).
 - **What it shows:** after 40 GRPO steps, the 8B model is level with the best frontier model we tried, since
-  the interval includes zero. It is clearly above the other four.
+  the interval includes zero. It is clearly above Fable, Kimi and GLM. It is ahead of DeepSeek-V4-Pro by
+  .052, but that interval's lower end touches zero, so call it a likely lead rather than a sure one.
 
 Task success by question family:
 
