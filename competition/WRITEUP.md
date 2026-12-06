@@ -71,6 +71,9 @@ The remaining fake quotes are the clearest next thing to train away.
   3.3 s apart and retries 429s. It does not change what the model sees or says.
 - Generation errors were 0 in every row.
 - Raw rows, per-family numbers and the paired reports are in [`competition/frontier/`](frontier/).
+- To rerun a row, see [`examples/grpo/environmental/receipts/frontier/`](../examples/grpo/environmental/receipts/frontier/).
+  It holds the Modal launcher (one command per row in its docstring), the Fable adapter, the pacing proxy,
+  and the two helpers that split a row into parts and merge them back.
 
 ## How to reproduce
 
