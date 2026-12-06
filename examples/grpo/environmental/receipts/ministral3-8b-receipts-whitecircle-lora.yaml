@@ -1,8 +1,12 @@
 # Receipts White Circle arm: the naive arm's format-only reward, plus White Circle's three Receipts policies judging
 # each whole episode (view: full, so tool calls and page text are sent). The naive arm learned to cite pages it never
 # opened; here a flagged policy costs a third of the White Circle term, the only signal against that hack. Launch
-# exactly like the main recipe with this file and WHITECIRCLE_API_KEY set; policy ids are in whitecircle_policies.json
-# as created in our environment by `halo run create-whitecircle-policies`.
+# exactly like the main recipe with this file and WHITECIRCLE_API_KEY set. The environment and policy ids below are
+# OUR White Circle project's; with your own key, create an environment in the White Circle dashboard, then run
+#   halo run create-whitecircle-policies --environment-id <your id> \
+#       --policies examples/grpo/environmental/receipts/whitecircle_policies.json
+# and replace environment_id and the three policy ids with the ones it prints. Scoring the trained model needs no
+# White Circle key: eval uses the main recipe (ministral3-8b-receipts-lora.yaml).
 
 # --- Model ---
 model_name_or_path: mistralai/Ministral-3-8B-Instruct-2512-BF16
