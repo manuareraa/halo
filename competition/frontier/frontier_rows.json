@@ -1,0 +1,124 @@
+{
+ "protocol": "finetune.eval_command unchanged except --num_samples 1, --seed 0, --base_url/--model pointed at the hosted model; report split, all 275 items; training-config sampling (temperature 0.8, 1024 max tokens per turn, 8 turns) except where noted",
+ "ours": {
+  "full-40": {
+   "success": 0.766,
+   "note": "mean of seeds 0-4, 4 samples per item (result.points)"
+  },
+  "base": {
+   "success": 0.336
+  }
+ },
+ "rows": [
+  {
+   "name": "GPT-6.2 Sol",
+   "model": "openai/gpt-6.2-sol",
+   "served_via": "OpenRouter, through a local pacing proxy (requests spaced 3.3 s, 429 retries; bodies unchanged)",
+   "items": 275,
+   "samples_per_item": 1,
+   "success": 0.7964,
+   "mean_reward": 0.7913,
+   "generation_errors": 0,
+   "success_by_family": {
+    "hurricanes": 0.719,
+    "islands": 0.817,
+    "lighthouses": 0.81,
+    "operating-systems": 0.829
+   },
+   "full40_minus_this_solve_rate_paired_bootstrap_95ci": [
+    -0.028,
+    -0.079,
+    0.022
+   ],
+   "paired_report": "full40-vs-gpt-6.2-sol-or.json"
+  },
+  {
+   "name": "DeepSeek-V4-Pro",
+   "model": "deepseek-ai/DeepSeek-V4-Pro-0813",
+   "served_via": "Baseten",
+   "items": 275,
+   "samples_per_item": 1,
+   "success": 0.7164,
+   "mean_reward": 0.6655,
+   "generation_errors": 0,
+   "success_by_family": {
+    "hurricanes": 0.516,
+    "islands": 0.803,
+    "lighthouses": 0.793,
+    "operating-systems": 0.744
+   },
+   "full40_minus_this_solve_rate_paired_bootstrap_95ci": [
+    0.052,
+    0.0,
+    0.104
+   ],
+   "paired_report": "full40-vs-deepseek-v4-pro.json"
+  },
+  {
+   "name": "Claude Fable 5.2",
+   "model": "claude-fable-5-2",
+   "served_via": "Anthropic API through a local OpenAI-style adapter; effort medium, max_tokens 8000 (thinking counts against it), sampling fields dropped (the API rejects them); run as items 1-100 plus 101-275, merged",
+   "items": 275,
+   "samples_per_item": 1,
+   "success": 0.6691,
+   "mean_reward": 0.6564,
+   "generation_errors": 0,
+   "success_by_family": {
+    "hurricanes": 0.547,
+    "islands": 0.648,
+    "lighthouses": 0.69,
+    "operating-systems": 0.768
+   },
+   "full40_minus_this_solve_rate_paired_bootstrap_95ci": [
+    0.099,
+    0.041,
+    0.156
+   ],
+   "paired_report": "full40-vs-claude-fable-5.2.json"
+  },
+  {
+   "name": "Kimi-K3.1-Pro",
+   "model": "moonshotai/Kimi-K3.1-Pro",
+   "served_via": "Nebius Token Factory",
+   "items": 275,
+   "samples_per_item": 1,
+   "success": 0.5709,
+   "mean_reward": 0.4709,
+   "generation_errors": 0,
+   "success_by_family": {
+    "hurricanes": 0.453,
+    "islands": 0.563,
+    "lighthouses": 0.672,
+    "operating-systems": 0.598
+   },
+   "full40_minus_this_solve_rate_paired_bootstrap_95ci": [
+    0.197,
+    0.139,
+    0.257
+   ],
+   "paired_report": "full40-vs-kimi-k3.1-pro-nebius.json"
+  },
+  {
+   "name": "GLM-5.4",
+   "model": "zai-org/GLM-5.4",
+   "served_via": "Baseten",
+   "items": 275,
+   "samples_per_item": 1,
+   "success": 0.4109,
+   "mean_reward": 0.3349,
+   "generation_errors": 0,
+   "success_by_family": {
+    "hurricanes": 0.359,
+    "islands": 0.465,
+    "lighthouses": 0.431,
+    "operating-systems": 0.39
+   },
+   "full40_minus_this_solve_rate_paired_bootstrap_95ci": [
+    0.357,
+    0.296,
+    0.417
+   ],
+   "paired_report": "full40-vs-glm-5.4.json"
+  }
+ ]
+}
