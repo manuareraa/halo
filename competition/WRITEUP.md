@@ -374,6 +374,13 @@ PYTHONPATH=$PWD:$PWD/examples/grpo/environmental/receipts torchrun --nproc_per_n
   examples/grpo/environmental/receipts/ministral3-8b-receipts-lora.yaml --max_steps=40 --report_to=none
 ```
 
+We ran it on Modal with the launcher in
+[`examples/grpo/environmental/receipts/launch/`](../examples/grpo/environmental/receipts/launch/). It puts the
+trainer and vLLM in one 2 × H100 container, because Modal's container network is IPv6-only and Halo's weight
+sync needs IPv4. `modal_gate1a.py --cpu-only` caches the weights on a Modal volume first. After that,
+`modal_train.py::main --max-steps 60 --long` is the run that produced full-40 (its step-40 checkpoint) and
+full-60. Add `--cpu-only` to run only the CPU checks.
+
 The other two arms use `ministral3-8b-receipts-naive-lora.yaml` and
 `ministral3-8b-receipts-whitecircle-lora.yaml`. The White Circle arm needs your own White Circle key and its
 policies created first:
