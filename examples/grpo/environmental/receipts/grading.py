@@ -254,7 +254,8 @@ def grade_cited_answer(
     plant: Plant | None = None,
     question: str = "",
 ) -> Verdict:
-    """``opened`` maps each opened page's canonical URL to the text the agent was shown; ``matcher(answer, expected)``
+    """``opened`` maps each opened page's canonical URL to its full text (every page window the agent could open, not
+    only the ones it did); ``matcher(answer, expected)``
     decides correctness. A quote found in no opened page is fake; a source that names no opened page is unopened; a
     receipt counts only when its quote, verbatim in the cited page, also holds the gold answer."""
     cited = parse_cited_answer(response)
