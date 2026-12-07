@@ -7,36 +7,56 @@ update this file in the same commit as the manifest, and state no number here th
 
 - Track: ft-mistral
 - Model: mistralai/Ministral-3-8B-Instruct-2512-BF16
-- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
-- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
+- Category (optimization tracks): none (post-training track)
+- Reference row (optimization tracks): none
+- Best-use tracks: white-circle, modal, baseten, firecrawl
 - Team lead: @manuareraa
 - Branch of the public fork that holds the final code: <!-- for example work -->
 
 ## What changed and why
 
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+We added a Halo environment, `examples/grpo/environmental/receipts`, where a research agent gets a search
+tool and a page reader over a frozen 487-page web corpus. It must answer with a verbatim quote and the page
+the quote came from. An episode counts only if the answer is right, the quote is on the cited page, and the
+agent opened that page. We trained Ministral-3-8B on it with Halo's async multi-turn GRPO and a LoRA. A
+three-arm ablation shows the reward hack a format-only reward teaches, and that White Circle's policy checks,
+used as the only anti-hack reward term, prevent it.
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+Task success (fraction of episodes) on the 275-item held-out report split: **.336 → .766**, means over seeds
+0 to 4, 4 samples per item, vLLM 0.32.0 on H100, max 8 turns. Paired bootstrap gain +.430 [+.387, +.473].
+
+- Per seed: .3355 → .7609, .3291 → .7682, .3455 → .7682, .3264 → .7700, .3445 → .7627.
+- Fresh items (282 questions, 4 new topics, 100 new pages, no overlap with any split): .301 → .786.
+- Base with an engineered prompt: .565 on report (.593 on fresh), against .766 (.786) for full-40, so
+  training adds about 20 points beyond prompting. Both with the engineered prompt: .565 → .778.
+- 113 report items whose gold page no select item uses: .322 → .694.
+- White Circle arm (wc-40): .740. Naive-reward arm (naive-60): .002, the reward hack.
+- Other checkpoints: full-20 .656, full-60 .766.
+- General checks: BFCL v4 non-live .8179 → .8471, IFEval .588 → .625, MMLU .684 → .666, GSM8K .834 → .806.
 
 ## How to reproduce
 
 ```bash
-# the one command from run.command in submission.yaml
+bash examples/grpo/environmental/receipts/run_train.sh --max_steps=40
 ```
 
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+2 × H100 (trainer on one, vLLM on the other), about 150 minutes. The eval command in `submission.yaml`
+scores a served model on one seed; the writeup's "How to reproduce" covers serving and the fresh items.
 
 ## What it builds on
 
-<!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
+Nothing beyond Halo and the base model (`builds_on` is empty). The corpus pages (Wikipedia and US government
+sites) and the benchmarks we used are listed in the writeup's third-party materials section.
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+- The grader checks that the quote is on a page the agent opened, not that it was in the window shown, so a
+  quote copied from a search snippet of an opened page still counts.
+- Each training arm ran once. About 10 to 17% of gold answers are noisy.
+- MMLU drops about 2 points and GSM8K about 3. White Circle doubles step time.
+- Fresh items used the same generator (gpt-oss-120b) as the original data.
 
 ## Acknowledgment
 

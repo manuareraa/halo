@@ -34,7 +34,7 @@ partner_tracks: ["white-circle", "modal", "baseten", "firecrawl"]
 title: "Receipts: online GRPO teaches Ministral-3-8B to cite only quotes it actually opened (task success .34 -> .77)"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "DRAFT, filled at the end."
+description: "A new Halo environment (examples/grpo/environmental/receipts) where a research agent searches a frozen 487-page web corpus and must answer with a verbatim quote and the page it came from; an episode counts only if the answer is right, the quote is on the cited page, and the agent actually opened that page. We trained Ministral-3-8B on it with Halo async multi-turn GRPO and a LoRA (40 steps, 2 x H100). Task success on held-out topic families rises from .336 to .766 over 5 seeds, and from .301 to .786 on fresh items (4 new topics, 100 new pages). The best engineered prompt lifts the base model only to .565, so training adds 20 points beyond prompting. A three-arm ablation shows the reward hack a format-only reward teaches (success falls to .002) and that White Circle policy checks as the only anti-hack reward term prevent it (.740). General skills hold (IFEval and BFCL up, MMLU and GSM8K down 2-3 points)."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -89,6 +89,8 @@ result:
     - {label: "report split, base with an engineered system prompt (engineered_prompt.txt) vs full-40 with the training prompt, mean of seeds 0-2", baseline: 0.565, value: 0.766}
     - {label: "report split, both with the engineered system prompt, mean of seeds 0-2", baseline: 0.565, value: 0.778}
     - {label: "report split, 113 items whose gold page no select item uses (page-disjoint), mean of seeds 0-4", baseline: 0.322, value: 0.694}
+    - {label: "fresh items: 282 new questions on 4 new topic families and 100 new pages (no overlap with any split), mean of seeds 0-2", baseline: 0.301, value: 0.786}
+    - {label: "fresh items, base with the engineered system prompt vs full-40 with the training prompt, base mean of seeds 0-1, full-40 mean of seeds 0-2", baseline: 0.593, value: 0.786}
     - {label: "report split, earlier checkpoint full-20 (step 20), seed 0", baseline: 0.3355, value: 0.656}
     - {label: "report split, later checkpoint full-60 (step 60), one unseeded run on Dec 5", baseline: 0.335, value: 0.766}
     - {label: "report split, naive-reward arm (naive-60, reward hack), one unseeded run on Dec 5", baseline: 0.335, value: 0.002}

@@ -10,6 +10,7 @@ Track: ft-mistral, plus the White Circle best-use track · Model:
 |---|---:|---:|
 | Task success, 275 held-out questions, 5 seeds × 4 samples | .336 (sd .009) | **.766** (sd .004) |
 | Paired gain, 95% bootstrap CI | | +.430 [+.387, +.473] |
+| Fresh items: 4 new topics, 100 new pages, 282 questions, 3 seeds × 4 samples | .301 | **.786** |
 
 ## What we did and why
 
@@ -187,6 +188,33 @@ report items whose gold page no select item uses:
 
 The gain holds where checkpoint picking could not have helped. The fresh-item check below goes further: new
 topics on pages that no split and no checkpoint ever saw.
+
+### Fresh items
+
+The judges rerun on fresh generator items, so we did the same before submitting. We picked 4 new topic
+families with no overlap with the original 14: castles, earthquakes, glaciers and railway tunnels. We crawled
+100 new pages with Firecrawl, wrote questions with the same gpt-oss-120b generator and filters, and kept 282
+items (castles 89, railway tunnels 75, glaciers 59, earthquakes 59). `build_fresh.py` refuses any item whose
+gold page is already in the corpus, and `check_overlap.py` finds 0 overlap on every column of the table above
+between the fresh set and train, select or report (closest question pair: Jaccard .333). The
+model searches the merged corpus (487 old + 100 new pages), so the old pages act as distractors. Same eval
+command, 282 items × 4 samples, seeds 0 to 2.
+
+| Model | Fresh items (282) | Castles | Earthquakes | Glaciers | Railway tunnels |
+|---|---:|---:|---:|---:|---:|
+| Base | .301 (.299 / .298 / .307) | .360 | .225 | .237 | .342 |
+| Base + engineered prompt | .593 (.594 / .591, seeds 0 and 1) | .597 | .617 | .540 | .610 |
+| Full-40 (submitted) | **.786** (.781 / .799 / .779) | .831 | .716 | .763 | .808 |
+
+Item-paired bootstrap, 95% CI:
+
+- Full-40 minus base: **+.485 [+.440, +.531]**.
+- Full-40 minus base with the engineered prompt: +.194 [+.157, +.231]. This is the same 20-point margin as
+  on the report split.
+- Engineered prompt on base: +.292 [+.251, +.334].
+
+The trained model scores higher on these never-seen topics (.786) than on the report split (.766), and it
+wins in every family. It learned the habit of quoting from a page it opened, not the original 14 topics.
 
 ### The White Circle arm
 
@@ -466,7 +494,7 @@ We used these platforms for real work in this project. None of them sponsored or
 
 | Platform | What we used it for | Amount |
 |---|---|---|
-| Modal | All GPU work: training (2 × H100), evals, general-skills and BFCL runs, and CPU containers for the frontier eval client | $144.76 metered, all covered by credits ($0 billed). Training $116.81, seed eval $13.18, final eval $4.45, general skills $4.27, early gate $2.85, BFCL $1.55, frontier client $0.66, HF upload $0.53 |
+| Modal | All GPU work: training (2 × H100), evals (seed, final, prompt baseline, fresh items), general-skills and BFCL runs, and CPU containers for the frontier eval client | About $160.15 metered, all covered by credits ($0 billed). Training $116.81, seed eval $13.18, fresh-item eval $8.08, prompt baseline $6.24, final eval $5.52, general skills $4.27, early gate $2.85, BFCL $1.55, frontier client $0.66, HF upload $0.53 |
 | White Circle | Policy verdicts as a reward term in the White Circle arm, and offline scoring of the ablation | $132.155 of promo credits, 20,200 requests |
 | Firecrawl | Crawling the corpus (search plus scrape) | 1,418 credits (56 test crawl + 1,142 full crawl + 220 for the fresh-item pages) |
 | Baseten | gpt-oss-120b for question writing and the answerability judge (original and fresh items); DeepSeek-V4-Pro and GLM-5.4 frontier rows | About $0.60 for question writing (estimated from token counts). Model APIs total $6.55 (Baseten usage page), so about $5.95 for the DeepSeek-V4-Pro and GLM-5.4 rows. The fresh items used about 156k more gpt-oss-120b tokens. Paid from the $100 hackathon credit |
@@ -485,6 +513,7 @@ We used these platforms for real work in this project. None of them sponsored or
 | Wikipedia pages (312) | Corpus | CC BY-SA |
 | nps.gov, nasa.gov, usgs.gov, noaa.gov pages (171) | Corpus | US federal government works, mostly public domain |
 | kernel.org (3) and python.org (1) pages | Corpus | Each site's documentation license |
+| Fresh-item pages: Wikipedia (62), usgs.gov (14), nps.gov (13), nasa.gov (7), noaa.gov (4) | Fresh eval corpus only | CC BY-SA; US federal government works |
 | gpt-oss-120b | Writing and judging questions | Apache-2.0 |
 | IFEval via lm-eval, `cais/mmlu`, `openai/gsm8k`, bfcl-eval 2026.3.23 | General-skills and function-calling checks | Each benchmark's license |
 | GPT-6.2 Sol, DeepSeek-V4-Pro, Claude Fable 5.2, Kimi-K3.1-Pro, GLM-5.4 | Comparison rows only; no outputs used for training | Each provider's terms |
