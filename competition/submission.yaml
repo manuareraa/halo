@@ -90,7 +90,7 @@ result:
     - {label: "report split, both with the engineered system prompt, mean of seeds 0-2", baseline: 0.565, value: 0.778}
     - {label: "report split, 113 items whose gold page no select item uses (page-disjoint), mean of seeds 0-4", baseline: 0.322, value: 0.694}
     - {label: "fresh items: 282 new questions on 4 new topic families and 100 new pages (no overlap with any split), mean of seeds 0-2", baseline: 0.301, value: 0.786}
-    - {label: "fresh items, base with the engineered system prompt vs full-40 with the training prompt, base mean of seeds 0-1, full-40 mean of seeds 0-2", baseline: 0.593, value: 0.786}
+    - {label: "fresh items, base with the engineered system prompt vs full-40 with the training prompt, mean of seeds 0-2", baseline: 0.601, value: 0.786}
     - {label: "report split, earlier checkpoint full-20 (step 20), seed 0", baseline: 0.3355, value: 0.656}
     - {label: "report split, later checkpoint full-60 (step 60), one unseeded run on Dec 5", baseline: 0.335, value: 0.766}
     - {label: "report split, naive-reward arm (naive-60, reward hack), one unseeded run on Dec 5", baseline: 0.335, value: 0.002}

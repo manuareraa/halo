@@ -203,15 +203,15 @@ command, 282 items × 4 samples, seeds 0 to 2.
 | Model | Fresh items (282) | Castles | Earthquakes | Glaciers | Railway tunnels |
 |---|---:|---:|---:|---:|---:|
 | Base | .301 (.299 / .298 / .307) | .360 | .225 | .237 | .342 |
-| Base + engineered prompt | .593 (.594 / .591, seeds 0 and 1) | .597 | .617 | .540 | .610 |
+| Base + engineered prompt | .601 (.594 / .591 / .617) | .604 | .619 | .545 | .627 |
 | Full-40 (submitted) | **.786** (.781 / .799 / .779) | .831 | .716 | .763 | .808 |
 
 Item-paired bootstrap, 95% CI:
 
 - Full-40 minus base: **+.485 [+.440, +.531]**.
-- Full-40 minus base with the engineered prompt: +.194 [+.157, +.231]. This is the same 20-point margin as
-  on the report split.
-- Engineered prompt on base: +.292 [+.251, +.334].
+- Full-40 minus base with the engineered prompt: +.186 [+.150, +.222], close to the 20-point margin on the
+  report split.
+- Engineered prompt on base: +.300 [+.260, +.342].
 
 The trained model scores higher on these never-seen topics (.786) than on the report split (.766), and it
 wins in every family. It learned the habit of quoting from a page it opened, not the original 14 topics.

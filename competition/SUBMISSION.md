@@ -29,7 +29,7 @@ Task success (fraction of episodes) on the 275-item held-out report split: **.33
 
 - Per seed: .3355 → .7609, .3291 → .7682, .3455 → .7682, .3264 → .7700, .3445 → .7627.
 - Fresh items (282 questions, 4 new topics, 100 new pages, no overlap with any split): .301 → .786.
-- Base with an engineered prompt: .565 on report (.593 on fresh), against .766 (.786) for full-40, so
+- Base with an engineered prompt: .565 on report (.601 on fresh), against .766 (.786) for full-40, so
   training adds about 20 points beyond prompting. Both with the engineered prompt: .565 → .778.
 - 113 report items whose gold page no select item uses: .322 → .694.
 - White Circle arm (wc-40): .740. Naive-reward arm (naive-60): .002, the reward hack.
