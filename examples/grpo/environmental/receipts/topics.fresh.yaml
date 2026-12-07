@@ -1,0 +1,17 @@
+# Fresh held-out families for the "new items" check: topics outside every train and eval family in topics.yaml,
+# crawled after training finished. No checkpoint was trained or chosen on any of these pages.
+sites: [en.wikipedia.org, nasa.gov, usgs.gov, nps.gov, noaa.gov, python.org, kernel.org]
+results_per_query: 15
+families:
+  - name: castles
+    split: fresh
+    queries: ["medieval castle built history", "castle construction century keep", "castle besieged history fortress", "castle restored museum built"]
+  - name: railway-tunnels
+    split: fresh
+    queries: ["railway tunnel length opened", "longest rail tunnel construction", "mountain railway tunnel built", "undersea rail tunnel opened"]
+  - name: glaciers
+    split: fresh
+    queries: ["glacier length area retreat", "glacier national park ice field", "tidewater glacier retreat", "largest glacier ice sheet"]
+  - name: earthquakes
+    split: fresh
+    queries: ["earthquake magnitude deaths epicenter", "historic earthquake magnitude damage", "megathrust earthquake tsunami", "earthquake fault rupture"]

@@ -16,7 +16,7 @@ SEARCH_HITS = 5
 
 def load_corpus(path: Path) -> list[dict]:
     """Corpus rows (``url``, ``title``, ``text``, ...) from a JSONL snapshot."""
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    return [json.loads(line) for line in path.read_text().split("\n") if line.strip()]
 
 
 class Browser:

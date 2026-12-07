@@ -353,7 +353,7 @@ def main() -> int:
     if not api_key:
         logger.error("%s is not set", args.api_key_env)
         return 2
-    rows = [json.loads(line) for line in args.corpus.read_text().splitlines() if line.strip()]
+    rows = [json.loads(line) for line in args.corpus.read_text().split("\n") if line.strip()]
     if args.split != "all":
         rows = [r for r in rows if r["split"] == args.split]
     if args.max_pages:
