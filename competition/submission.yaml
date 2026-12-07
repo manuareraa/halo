@@ -86,7 +86,16 @@ result:
     - {label: "report split, seed 3", baseline: 0.3264, value: 0.7700}
     - {label: "report split, seed 4", baseline: 0.3445, value: 0.7627}
     - {label: "report split, White Circle policy-reward arm (wc-40), mean of seeds 0-2", baseline: 0.336, value: 0.740}
+    - {label: "report split, base with an engineered system prompt (engineered_prompt.txt) vs full-40 with the training prompt, mean of seeds 0-2", baseline: 0.565, value: 0.766}
+    - {label: "report split, both with the engineered system prompt, mean of seeds 0-2", baseline: 0.565, value: 0.778}
+    - {label: "report split, 113 items whose gold page no select item uses (page-disjoint), mean of seeds 0-4", baseline: 0.322, value: 0.694}
+    - {label: "report split, earlier checkpoint full-20 (step 20), seed 0", baseline: 0.3355, value: 0.656}
+    - {label: "report split, later checkpoint full-60 (step 60), one unseeded run on Dec 5", baseline: 0.335, value: 0.766}
+    - {label: "report split, naive-reward arm (naive-60, reward hack), one unseeded run on Dec 5", baseline: 0.335, value: 0.002}
     - {label: "general check: BFCL v4 non-live overall acc (1390 items, bfcl-eval 2026.3.23)", baseline: 0.8179, value: 0.8471}
+    - {label: "general check: IFEval prompt-level strict (541 prompts, greedy)", baseline: 0.588, value: 0.625}
+    - {label: "general check: MMLU (1000 items, greedy, answer-letter regrade)", baseline: 0.684, value: 0.666}
+    - {label: "general check: GSM8K with tools (500 items, greedy)", baseline: 0.834, value: 0.806}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -127,7 +136,7 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: ""          # which partner platforms you used, and for what
+  used: "White Circle: three policies (fabricated quote, unopened source, followed embedded instruction) as the only anti-hack reward term of the wc arm, which prevents the citation hack the naive arm learns (.002 vs .740), and offline scoring of 200 ablation episodes (20,200 requests in all). Modal: all GPU work on 2 x H100 (training, seed/final/fresh evals, prompt baseline, general-skills and BFCL checks). Baseten: gpt-oss-120b wrote and judged every question (train, eval and fresh), plus the DeepSeek-V4-Pro and GLM-5.4 frontier rows. Firecrawl: search plus scrape for the 487-page corpus and the 100 fresh-item pages. Amounts per platform are in the writeup, Platforms used."          # which partner platforms you used, and for what
   url: ""           # where to look at what you built, for example a demo
   video: ""
 
@@ -165,7 +174,7 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
 artifacts: ["competition/frontier/"]       # paths with logs, traces or profiles
 agents: [{name: "Claude Code", model: "claude-opus-5-5"}]          # coding agents used: - {name: "Claude Code", model: "..."}
 notes: "Frontier comparison on the same eval (finetune.eval_command unchanged except 1 sample per item, seed 0, base_url/model pointed at a hosted model; report split, all 275 items). Task success: GPT-6.2 Sol .796, ours full-40 .766 (5-seed mean, 4 samples per item), DeepSeek-V4-Pro .716, Claude Fable 5.2 .669, Kimi-K3.1-Pro .571, GLM-5.4 .411, base .336. Item-paired bootstrap 95% CI of full-40 minus each row (full-40 Dec 5 run, .768): GPT-6.2 Sol -.028 [-.079, +.022], DeepSeek +.052 [.000, +.104], Fable +.099 [+.041, +.156], Kimi +.197 [+.139, +.257], GLM +.357 [+.296, +.417]. So on this task metric the 8B LoRA is not distinguishable from the best frontier model we tried (interval includes zero), above Fable, Kimi and GLM, and at or above DeepSeek (interval touching zero). Where frontier models still win: when they answer, their receipts are cleaner (GPT-6.2 Sol and Fable 0 fake quotes against 4.6% for full-40); our edge is finishing (0.4% unfinished episodes against 0.7-11%) and correct answers. Caveats: part of the gap is answer format: the grader matches the short answer strictly, and frontier models often add qualifiers, so answers with a valid, supporting receipt are marked wrong on 29% of Fable's episodes, 25% of Kimi's, 42% of GLM's and 18% of GPT-6.2 Sol's and DeepSeek's, against 8.5% for full-40; the fair claim is that the 8B model finishes in the required format as well as the best frontier model, not that it researches better; frontier rows are 1 sample and 1 seed; Fable ran through an OpenAI-style adapter with effort medium, max_tokens 8000 and no sampling fields (its API rejects them), in two parts merged (items 1-100 and 101-275); GPT-6.2 Sol ran through a pacing proxy that only spaces requests and retries 429s. Served via Baseten (DeepSeek, GLM), Nebius Token Factory (Kimi), OpenRouter (GPT-6.2 Sol), Anthropic API (Fable). Per-row numbers, per-family success and paired reports: competition/frontier/."           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+limitations: "The grader checks that the quote is on a page the agent opened, not that it was inside the 600-word window shown, so a quote copied from a search snippet of an opened page still counts (full-40 .423 of answers). Full-40 still gives a quote that is not on the cited page on 4.6% of answered items (GPT-6.2 Sol and Fable: 0). Each training arm ran once (one seed); naive and full differ in both success rule and penalties. The base model followed no planted instruction, so the plants only show training does not raise obedience. Select and report share families and 162 report items share a gold page with select; the page-disjoint subset and the fresh set address this. About 10-17% of gold answers are noisy. Part of the frontier gap is answer format (strict short-answer grading). MMLU drops about 2 points; the White Circle arm drops 6 points on GSM8K. White Circle doubles step time (about 400 s vs 200 s)."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
