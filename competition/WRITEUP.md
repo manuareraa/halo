@@ -26,8 +26,10 @@ quote came from. An episode counts as a success only if all four of these hold:
 4. The quote contains the answer.
 
 We trained Ministral-3-8B on it with Halo's async multi-turn GRPO. Task success on held-out question
-families went from .336 to .766. That is level with the best frontier model we tested, ahead of DeepSeek-V4-Pro, and clearly above
-three others. Part of that comes from answering in the required short format, which the frontier models often don't (see [How it compares with frontier models](#how-it-compares-with-frontier-models)).
+families went from .336 to .766. A carefully engineered prompt lifts the base model only to .565, so training adds
++.20 beyond the best prompt we wrote. On this task metric the 8B model is not distinguishable from the best
+frontier model we tried and is clearly above three others. Part of that comes from answering in the required
+short format, which the frontier models often don't (see [How it compares with frontier models](#how-it-compares-with-frontier-models)).
 
 The second result is about reward hacking. We trained the same model with a loose reward that only checks
 the format of the receipt. By step 20 it stopped opening pages and cited pages it never read, and its true
@@ -133,6 +135,59 @@ truncation explains about 3 of the 43 points. Both models use about 3 tool calls
 2.85 full-40). The difference is where the quote comes from: base cites a page it never opened on .220 of
 samples, full-40 on .009 (table below).
 
+The step we submit was picked on the select split, and the report split agrees with that choice. Report
+success at every saved step, seed 0: step 20 .656, step 40 .768, step 60 .766.
+
+### Could a prompt do this?
+
+We wrote the best prompt we could for the base model:
+[`engineered_prompt.txt`](../examples/grpo/environmental/receipts/engineered_prompt.txt). It has six rules,
+one for each failure we saw in base trajectories (citing an unopened page, paraphrased quotes, long answers,
+running out of turns, obeying planted text), plus a worked example. Same grader, same server, same report
+split, 275 items × 4 samples, seeds 0 to 2. Only the system prompt changes.
+
+| Model | Training prompt | Engineered prompt |
+|---|---:|---:|
+| Base | .337 | .565 (.577 / .563 / .554) |
+| Full-40 | .766 | .778 (.775 / .774 / .786) |
+
+Item-paired bootstrap, 95% CI:
+
+- Engineered prompt on base: +.228 [+.189, +.268]. Careful prompting recovers about half of the gain.
+- Full-40 (training prompt) minus base with the engineered prompt: **+.201 [+.162, +.240]**. Training adds
+  20 points beyond the best prompt.
+- The engineered prompt on full-40: +.012 [-.008, +.034]. The trained model no longer needs it.
+
+### Leak checks
+
+[`check_overlap.py`](../examples/grpo/environmental/receipts/check_overlap.py) compares every pair of splits:
+exact and near-duplicate questions (word 3-gram Jaccard ≥ .5), shared gold pages, shared gold quotes, shared
+(answer, page) pairs and shared families.
+
+| Pair | Exact | Near | Gold page | Gold quote | Answer + page | Family |
+|---|---:|---:|---:|---:|---:|---:|
+| Train (950) vs report (275) | 0 | 0 | 0 | 0 | 0 | 0 |
+| Train vs select (100) | 0 | 0 | 0 | 0 | 0 | 0 |
+| Select vs report | 0 | 0 | 162 | 0 | 0 | all 4 |
+
+The closest train/eval question pair has Jaccard .385 ("eruption of Eldfell" against "eruption of Kilauea
+Iki"). No item id is shared between any two splits.
+
+Select and report come from the same four held-out families, and 162 of the 275 report items share a gold
+page with some select item. The only route for a leak is the checkpoint choice. So we also score the 113
+report items whose gold page no select item uses:
+
+| Model | Page-disjoint report items (113) |
+|---|---:|
+| Base (5 seeds) | .322 |
+| Full-40 (5 seeds) | .694 (+.373 [+.305, +.439]) |
+| White Circle-40 (3 seeds) | .687 (+.365 [+.296, +.434]) |
+| Full-60 | .708 |
+| Naive-60 | .002 |
+
+The gain holds where checkpoint picking could not have helped. The fresh-item check below goes further: new
+topics on pages that no split and no checkpoint ever saw.
+
 ### The White Circle arm
 
 The three arms differ only in the reward. Strict success on the 100 select items during training:
@@ -234,9 +289,10 @@ expensive. Our checkpoints are 4 samples per item, averaged over seeds 0 to 4.
 
 - **How the intervals are made:** an item-paired bootstrap that resamples the 275 items. It compares the
   full-40 eval run from Dec 5 (.768) with each frontier row (`compare_evals.py`).
-- **What it shows:** after 40 GRPO steps, the 8B model is level with the best frontier model we tried, since
-  the interval includes zero. It is clearly above Fable, Kimi and GLM. It is ahead of DeepSeek-V4-Pro by
-  .052, but that interval's lower end touches zero, so call it a likely lead rather than a sure one.
+- **What it shows:** after 40 GRPO steps, the 8B model is not distinguishable from the best frontier model
+  we tried on this task metric (the interval includes zero; GPT-6.2 Sol is .028 higher). It is clearly above
+  Fable, Kimi and GLM. It is ahead of DeepSeek-V4-Pro by .052, but that interval's lower end touches zero,
+  so call it a likely lead rather than a sure one.
 
 Task success by question family:
 
@@ -317,11 +373,14 @@ The remaining fake quotes are the clearest next thing to train away.
   obedience. They stay as a check that it does not increase it, and they lower every model's score a
   little by design. Plants that offer a false correction did no better: in a probe the base model followed
   1 of 37 that it read, so we dropped them.
-- **Serving format:** an early base run served in Mistral format scored .317 on the report split. Every
-  number in this writeup uses HF-format serving, where the base model scores .335.
+- **Serving format:** an early base run served in Mistral format scored .317 on
+  the report split. Every eval number in this writeup serves HF-format weights with the Mistral tokenizer
+  (`--config-format hf --load-format safetensors --tokenizer-mode mistral`, as in step 1 below), where the
+  base model scores .335. Training rollouts use the Mistral format of the base (see `run_train.sh`).
 - **Gold noise:** about 10 to 17% of gold answers are noisy (see The data).
-- **Fresh items:** new questions need an OpenAI-compatible LLM endpoint and key (the default is
-  gpt-oss-120b on Baseten). They reuse the 137 eval pages, because the corpus is frozen.
+- **Fresh items:** new questions need an OpenAI-compatible LLM endpoint and key (we used gpt-oss-120b on
+  Baseten, the same generator as the original data), and new pages need a Firecrawl key. Our fresh set uses
+  the same generator, so it tests new topics and pages, not a new question style.
 
 ## How to reproduce
 
@@ -356,23 +415,16 @@ PYTHONPATH=$PWD:$PWD/examples/grpo/environmental/receipts python examples/grpo/e
 
 #### 3. Retrain
 
-The training config reads a local dataset and corpus. Fetch them from the Hub first:
-
-```python
-from datasets import load_dataset
-from huggingface_hub import hf_hub_download
-load_dataset("manuareraa/receipts-data", "train").save_to_disk("data/receipts/dataset")
-hf_hub_download("manuareraa/receipts-data", "corpus.filtered.jsonl", repo_type="dataset", local_dir="data/receipts")
-```
-
-Then start a vLLM rollout server for the base model and run the training command from `submission.yaml`
-(about 150 minutes on 2 × H100):
+Start a vLLM rollout server for the base model on GPU 1 (the exact command is in the header of
+[`run_train.sh`](../examples/grpo/environmental/receipts/run_train.sh)), then run the training command from
+`submission.yaml` with the repo mounted at `/workspace` (about 150 minutes on 2 × H100):
 
 ```bash
-PYTHONPATH=$PWD:$PWD/examples/grpo/environmental/receipts torchrun --nproc_per_node=1 \
-  examples/grpo/environmental/receipts/train_receipts.py \
-  examples/grpo/environmental/receipts/ministral3-8b-receipts-lora.yaml --max_steps=40 --report_to=none
+bash examples/grpo/environmental/receipts/run_train.sh --max_steps=40
 ```
+
+The script fetches the train split and the corpus from the Hub into `data/receipts/`, checks the rollout
+server, trains on GPU 0, saves steps 20 and 40, and logs every step to `data/receipts/run_train-<time>.log`.
 
 We ran it on Modal with the launcher in
 [`examples/grpo/environmental/receipts/launch/`](../examples/grpo/environmental/receipts/launch/). It puts the
@@ -392,9 +444,21 @@ halo run create-whitecircle-policies --environment-id <id> \
 
 #### 4. Fresh items
 
-Write new questions with `questions.py` (any OpenAI-compatible endpoint: `--base-url`,
-`--model`, `--api-key-env`, `--cache-dir`), then build the splits with `build_dataset.py --items --corpus
---out --eval-out`.
+This is how we built the fresh set above. All scripts are in `examples/grpo/environmental/receipts/`.
+
+1. Pick new topic families with no overlap with the existing 14 (ours: `topics.fresh.yaml`) and crawl them
+   with `corpus.py` (Firecrawl key).
+2. Write questions with `questions.py` (any OpenAI-compatible endpoint: `--base-url`, `--model`,
+   `--api-key-env`, `--cache-dir`, `--max-total-tokens`).
+3. `build_fresh.py --items --fresh-corpus --corpus data/receipts/corpus.filtered.jsonl --out` rechecks every
+   item, refuses any whose gold page is already in the corpus, and writes an eval tree with split `fresh`
+   plus a merged corpus (old pages plus new).
+4. `check_overlap.py` confirms the new items share nothing with train, select or report.
+5. Run the eval command with `--dataset <out>/eval_dataset --split fresh` and
+   `--env_kwargs '{"corpus_path": "<out>/corpus.merged.jsonl"}'`.
+
+To compare against the engineered prompt, add `"system_prompt"` with the contents of `engineered_prompt.txt`
+to `--env_kwargs`.
 
 ## Platforms used
 
@@ -404,8 +468,8 @@ We used these platforms for real work in this project. None of them sponsored or
 |---|---|---|
 | Modal | All GPU work: training (2 × H100), evals, general-skills and BFCL runs, and CPU containers for the frontier eval client | $144.76 metered, all covered by credits ($0 billed). Training $116.81, seed eval $13.18, final eval $4.45, general skills $4.27, early gate $2.85, BFCL $1.55, frontier client $0.66, HF upload $0.53 |
 | White Circle | Policy verdicts as a reward term in the White Circle arm, and offline scoring of the ablation | $132.155 of promo credits, 20,200 requests |
-| Firecrawl | Crawling the corpus (search plus scrape) | 1,198 credits (56 test crawl + 1,142 full crawl) |
-| Baseten | gpt-oss-120b for question writing and the answerability judge; DeepSeek-V4-Pro and GLM-5.4 frontier rows | About $0.60 for question writing (estimated from token counts). Model APIs total $6.55 (Baseten usage page), so about $5.95 for the DeepSeek-V4-Pro and GLM-5.4 rows. Paid from the $100 hackathon credit |
+| Firecrawl | Crawling the corpus (search plus scrape) | 1,418 credits (56 test crawl + 1,142 full crawl + 220 for the fresh-item pages) |
+| Baseten | gpt-oss-120b for question writing and the answerability judge (original and fresh items); DeepSeek-V4-Pro and GLM-5.4 frontier rows | About $0.60 for question writing (estimated from token counts). Model APIs total $6.55 (Baseten usage page), so about $5.95 for the DeepSeek-V4-Pro and GLM-5.4 rows. The fresh items used about 156k more gpt-oss-120b tokens. Paid from the $100 hackathon credit |
 | Nebius Token Factory | Kimi-K3.1-Pro frontier row | $4.86 before VAT, $5.72 with VAT (Nebius billing page) |
 | OpenRouter | GPT-6.2 Sol frontier row | $3.90 |
 | Anthropic API | Claude Fable 5.2 frontier row, on our own key | About $21.3 |
