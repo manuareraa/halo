@@ -405,8 +405,8 @@ We used these platforms for real work in this project. None of them sponsored or
 | Modal | All GPU work: training (2 × H100), evals, general-skills and BFCL runs, and CPU containers for the frontier eval client | $144.76 metered, all covered by credits ($0 billed). Training $116.81, seed eval $13.18, final eval $4.45, general skills $4.27, early gate $2.85, BFCL $1.55, frontier client $0.66, HF upload $0.53 |
 | White Circle | Policy verdicts as a reward term in the White Circle arm, and offline scoring of the ablation | $132.155 of promo credits, 20,200 requests |
 | Firecrawl | Crawling the corpus (search plus scrape) | 1,198 credits (56 test crawl + 1,142 full crawl) |
-| Baseten | gpt-oss-120b for question writing and the answerability judge; DeepSeek-V4-Pro and GLM-5.4 frontier rows | About $0.60 for question writing (estimated from token counts). Frontier rows: _TODO: Baseten amount for the DeepSeek-V4-Pro and GLM-5.4 rows_ |
-| Nebius Token Factory | Kimi-K3.1-Pro frontier row | _TODO: Nebius amount for the Kimi-K3.1-Pro row_ |
+| Baseten | gpt-oss-120b for question writing and the answerability judge; DeepSeek-V4-Pro and GLM-5.4 frontier rows | About $0.60 for question writing (estimated from token counts). Model APIs total $6.55 (Baseten usage page), so about $5.95 for the DeepSeek-V4-Pro and GLM-5.4 rows. Paid from the $100 hackathon credit |
+| Nebius Token Factory | Kimi-K3.1-Pro frontier row | $4.86 before VAT, $5.72 with VAT (Nebius billing page) |
 | OpenRouter | GPT-6.2 Sol frontier row | $3.90 |
 | Anthropic API | Claude Fable 5.2 frontier row, on our own key | About $21.3 |
 | Hugging Face | Hosting the checkpoint and the dataset | |
