@@ -29,6 +29,7 @@ Task success (fraction of episodes) on the 275-item held-out report split: **.33
 
 - Per seed: .3355 → .7609, .3291 → .7682, .3455 → .7682, .3264 → .7700, .3445 → .7627.
 - Fresh items (282 questions, 4 new topics, 100 new pages, no overlap with any split): .301 → .786.
+- Same pages, 300 questions written by a different model (Mistral Large 4): .271 → .776.
 - Base with an engineered prompt: .565 on report (.601 on fresh), against .766 (.786) for full-40, so
   training adds about 20 points beyond prompting. Both with the engineered prompt: .565 → .778.
 - 113 report items whose gold page no select item uses: .322 → .694.
@@ -56,7 +57,8 @@ sites) and the benchmarks we used are listed in the writeup's third-party materi
   quote copied from a search snippet of an opened page still counts.
 - Each training arm ran once. About 10 to 17% of gold answers are noisy.
 - MMLU drops about 2 points and GSM8K about 3. White Circle doubles step time.
-- Fresh items used the same generator (gpt-oss-120b) as the original data.
+- Both fresh sets come from one crawl of 100 pages; the second set's questions are written by Mistral Large 4,
+  not the training generator.
 
 ## Acknowledgment
 

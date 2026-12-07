@@ -11,6 +11,7 @@ Track: ft-mistral, plus the White Circle best-use track · Model:
 | Task success, 275 held-out questions, 5 seeds × 4 samples | .336 (sd .009) | **.766** (sd .004) |
 | Paired gain, 95% bootstrap CI | | +.430 [+.387, +.473] |
 | Fresh items: 4 new topics, 100 new pages, 282 questions, 3 seeds × 4 samples | .301 | **.786** |
+| Same pages, 300 questions written by a different model (Mistral Large 4) | .271 | **.776** |
 
 ## What we did and why
 
@@ -216,6 +217,28 @@ Item-paired bootstrap, 95% CI:
 The trained model scores higher on these never-seen topics (.786) than on the report split (.766), and it
 wins in every family. It learned the habit of quoting from a page it opened, not the original 14 topics.
 
+#### Questions from a different generator
+
+The set above still uses the generator that wrote the training questions, so the model might have learned
+gpt-oss-120b's way of asking. We checked by having a different model write the questions: Mistral Large 4
+(`mistral-large-4` on the Mistral API, low reasoning effort) wrote and judged new questions from the same 100
+fresh pages, using the same `questions.py` prompts and filters. It drafted 354 and kept 300 (castles 93,
+railway tunnels 90, earthquakes 62, glaciers 55). Against train, select and report, `check_overlap.py` again
+finds 0 overlap on every column (closest question pair: Jaccard .385). Both sets come from the same pages, so
+some questions coincide: 215 of the 300 are not near any gpt-oss question (3-gram Jaccard under .5), and 63 of
+those also cite a quote that no gpt-oss question uses. Same eval command, 300 items × 4 samples, seeds 0 to 2.
+
+| Mistral-written items | Items | Base | Full-40 | Full-40 minus base, 95% CI |
+|---|---:|---:|---:|---:|
+| All | 300 | .271 (.278 / .273 / .262) | **.776** (.781 / .778 / .770) | +.505 [+.463, +.549] |
+| Not near any gpt-oss question | 215 | .253 | .761 | +.508 [+.456, +.558] |
+| ... and a new quote too | 63 | .189 | .755 | +.566 [+.475, +.656] |
+
+The gain is as large as on the gpt-oss items (+.485), so it does not come from the training generator's
+question style. On the 63 items most unlike anything gpt-oss wrote, the base model drops to .189 while the
+trained model holds at .755. Three of the 3,600 full-40 episodes ended in an engine error (an empty assistant
+turn that vLLM refused) and count as failures.
+
 ### The White Circle arm
 
 The three arms differ only in the reward. Strict success on the 100 select items during training:
@@ -407,8 +430,11 @@ The remaining fake quotes are the clearest next thing to train away.
   base model scores .335. Training rollouts use the Mistral format of the base (see `run_train.sh`).
 - **Gold noise:** about 10 to 17% of gold answers are noisy (see The data).
 - **Fresh items:** new questions need an OpenAI-compatible LLM endpoint and key (we used gpt-oss-120b on
-  Baseten, the same generator as the original data), and new pages need a Firecrawl key. Our fresh set uses
-  the same generator, so it tests new topics and pages, not a new question style.
+  Baseten, the same generator as the original data, and Mistral Large 4 on the Mistral API as a second
+  generator), and new pages need a Firecrawl key. For a reasoning model such as Mistral Large 4, pass
+  `--max-tokens 8000 --reasoning-effort low` to `questions.py` so the thinking leaves room for the answer.
+  Both fresh sets share one crawl of 100 pages, so they test new topics, pages and question style, not a new
+  page source.
 
 ## How to reproduce
 
@@ -494,10 +520,11 @@ We used these platforms for real work in this project. None of them sponsored or
 
 | Platform | What we used it for | Amount |
 |---|---|---|
-| Modal | All GPU work: training (2 × H100), evals (seed, final, prompt baseline, fresh items), general-skills and BFCL runs, and CPU containers for the frontier eval client | About $160.15 metered, all covered by credits ($0 billed). Training $116.81, seed eval $13.18, fresh-item eval $8.08, prompt baseline $6.24, final eval $5.52, general skills $4.27, early gate $2.85, BFCL $1.55, frontier client $0.66, HF upload $0.53 |
+| Modal | All GPU work: training (2 × H100), evals (seed, final, prompt baseline, both fresh-item sets), general-skills and BFCL runs, and CPU containers for the frontier eval client | About $166.66 metered, all covered by credits ($0 billed). Training $116.81, seed eval $13.18, fresh-item eval $8.08, Mistral-written fresh-item eval $6.51 (including $0.90 for a launch we cancelled by mistake), prompt baseline $6.24, final eval $5.52, general skills $4.27, early gate $2.85, BFCL $1.55, frontier client $0.66, HF upload $0.53 |
 | White Circle | Policy verdicts as a reward term in the White Circle arm, and offline scoring of the ablation | $132.155 of promo credits, 20,200 requests |
 | Firecrawl | Crawling the corpus (search plus scrape) | 1,418 credits (56 test crawl + 1,142 full crawl + 220 for the fresh-item pages) |
 | Baseten | gpt-oss-120b for question writing and the answerability judge (original and fresh items); DeepSeek-V4-Pro and GLM-5.4 frontier rows | About $0.60 for question writing (estimated from token counts). Model APIs total $6.55 (Baseten usage page), so about $5.95 for the DeepSeek-V4-Pro and GLM-5.4 rows. The fresh items used about 156k more gpt-oss-120b tokens. Paid from the $100 hackathon credit |
+| Mistral | Mistral Large 4 on the Mistral API for the second fresh-item set (question writing and the answerability judge) | 115 calls, 44,786 prompt + 218,148 completion tokens, paid from the hackathon Mistral credit |
 | Nebius Token Factory | Kimi-K3.1-Pro frontier row | $4.86 before VAT, $5.72 with VAT (Nebius billing page) |
 | OpenRouter | GPT-6.2 Sol frontier row | $3.90 |
 | Anthropic API | Claude Fable 5.2 frontier row, on our own key | About $21.3 |
@@ -515,6 +542,7 @@ We used these platforms for real work in this project. None of them sponsored or
 | kernel.org (3) and python.org (1) pages | Corpus | Each site's documentation license |
 | Fresh-item pages: Wikipedia (62), usgs.gov (14), nps.gov (13), nasa.gov (7), noaa.gov (4) | Fresh eval corpus only | CC BY-SA; US federal government works |
 | gpt-oss-120b | Writing and judging questions | Apache-2.0 |
+| Mistral Large 4 (`mistral-large-4`, Mistral API) | Writing and judging the second fresh-item set only | Used through the API under Mistral's terms; no weights redistributed |
 | IFEval via lm-eval, `cais/mmlu`, `openai/gsm8k`, bfcl-eval 2026.3.23 | General-skills and function-calling checks | Each benchmark's license |
 | GPT-6.2 Sol, DeepSeek-V4-Pro, Claude Fable 5.2, Kimi-K3.1-Pro, GLM-5.4 | Comparison rows only; no outputs used for training | Each provider's terms |
 
