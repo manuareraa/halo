@@ -188,8 +188,10 @@ class ChatClient:
     """Minimal OpenAI-compatible chat client that counts tokens, refuses calls past its budget and keeps every reply in
     ``cache_dir``, so a rerun of the same prompts costs nothing."""
 
-    def __init__(self, base_url: str, model: str, api_key: str, max_total_tokens: int, cache_dir: Path):
+    def __init__(self, base_url: str, model: str, api_key: str, max_total_tokens: int, cache_dir: Path,
+                 max_tokens: int = 2000, reasoning_effort: str = ""):
         self.base_url, self.model, self.api_key = base_url.rstrip("/"), model, api_key
+        self.max_tokens, self.reasoning_effort = max_tokens, reasoning_effort
         self.max_total_tokens = max_total_tokens
         self.cache_dir = cache_dir
         self.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -205,20 +207,22 @@ class ChatClient:
             self.cache_hits += 1
             return cached.read_text()
         reply = self._post(prompt, retries)
-        cached.write_text(reply)
+        if reply:  # an empty reply (all tokens spent thinking) must not be replayed from the cache
+            cached.write_text(reply)
         return reply
 
     def _post(self, prompt: str, retries: int) -> str:
         if self.total_tokens >= self.max_total_tokens:
             raise TokenBudgetSpent(f"used {self.total_tokens} tokens, budget {self.max_total_tokens}")
-        body = json.dumps(
-            {
-                "model": self.model,
-                "messages": [{"role": "user", "content": prompt}],
-                "temperature": 0.3,
-                "max_tokens": 2000,
-            }
-        ).encode()
+        payload = {
+            "model": self.model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.3,
+            "max_tokens": self.max_tokens,
+        }
+        if self.reasoning_effort:
+            payload["reasoning_effort"] = self.reasoning_effort
+        body = json.dumps(payload).encode()
         for attempt in range(retries + 1):
             req = urllib.request.Request(
                 f"{self.base_url}/chat/completions",
@@ -247,7 +251,10 @@ class ChatClient:
         self.prompt_tokens += usage.get("prompt_tokens", 0)
         self.completion_tokens += usage.get("completion_tokens", 0)
         self.calls += 1
-        return resp["choices"][0]["message"].get("content") or ""
+        content = resp["choices"][0]["message"].get("content") or ""
+        if isinstance(content, list):  # Mistral's reasoning models return typed chunks (thinking, text)
+            content = "".join(c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text")
+        return content
 
 
 def drop_unanswerable(items: list[dict], client: ChatClient) -> tuple[list[dict], dict[str, int]]:
@@ -335,6 +342,8 @@ def main() -> int:
     parser.add_argument(
         "--max-total-tokens", type=int, required=True, help="stop once prompt+completion tokens pass this"
     )
+    parser.add_argument("--max-tokens", type=int, default=2000, help="per reply, thinking included")
+    parser.add_argument("--reasoning-effort", default="", help="sent only if set (low, medium, high)")
     parser.add_argument("--per-page", type=int, default=6, help="candidate sentences sent per page")
     parser.add_argument("--max-pages", type=int, default=0, help="0 means every page")
     parser.add_argument("--split", choices=["train", "eval", "all"], default="all")
@@ -358,7 +367,8 @@ def main() -> int:
         rows = [r for r in rows if r["split"] == args.split]
     if args.max_pages:
         rows = rows[: args.max_pages]
-    client = ChatClient(args.base_url, args.model, api_key, args.max_total_tokens, args.cache_dir)
+    client = ChatClient(args.base_url, args.model, api_key, args.max_total_tokens, args.cache_dir, args.max_tokens,
+                        args.reasoning_effort)
     logger.info("start: %d pages, model=%s, token budget=%d", len(rows), args.model, args.max_total_tokens)
     items, rejects = generate(rows, client, args.per_page, args.seed)
     if not args.skip_judge:
