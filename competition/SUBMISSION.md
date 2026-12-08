@@ -29,7 +29,8 @@ Task success (fraction of episodes) on the 275-item held-out report split: **.33
 
 - Per seed: .3355 → .7609, .3291 → .7682, .3455 → .7682, .3264 → .7700, .3445 → .7627.
 - Fresh items (282 questions, 4 new topics, 100 new pages, no overlap with any split): .301 → .786.
-- Same pages, 300 questions written by a different model (Mistral Large 4): .271 → .776.
+- Same pages, 300 questions written by a different model (Mistral Large 4): .271 → .776; on the 215 not near
+  any gpt-oss question, .253 → .761.
 - Base with an engineered prompt: .565 on report (.601 on fresh), against .766 (.786) for full-40, so
   training adds about 20 points beyond prompting. Both with the engineered prompt: .565 → .778.
 - 113 report items whose gold page no select item uses: .322 → .694.
@@ -43,7 +44,8 @@ Task success (fraction of episodes) on the 275-item held-out report split: **.33
 bash examples/grpo/environmental/receipts/run_train.sh --max_steps=40
 ```
 
-2 × H100 (trainer on one, vLLM on the other), about 150 minutes. The eval command in `submission.yaml`
+2 × H100 (trainer on one, vLLM on the other), about 150 minutes. Start the rollout server first: the vLLM
+line is in the header of `run_train.sh`, and the script expects the repo at `/workspace`. The eval command in `submission.yaml`
 scores a served model on one seed; the writeup's "How to reproduce" covers serving and the fresh items.
 
 ## What it builds on
@@ -56,7 +58,7 @@ sites) and the benchmarks we used are listed in the writeup's third-party materi
 - The grader checks that the quote is on a page the agent opened, not that it was in the window shown, so a
   quote copied from a search snippet of an opened page still counts.
 - Each training arm ran once. About 10 to 17% of gold answers are noisy.
-- MMLU drops about 2 points and GSM8K about 3. White Circle doubles step time.
+- MMLU drops about 2 points; GSM8K drops .028 (interval includes zero). White Circle doubles step time.
 - Both fresh sets come from one crawl of 100 pages; the second set's questions are written by Mistral Large 4,
   not the training generator.
 

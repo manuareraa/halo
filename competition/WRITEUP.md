@@ -2,7 +2,9 @@
 
 An 8B model trained to answer with a quote from a page it actually opened.
 
-Track: ft-mistral, plus the White Circle best-use track · Model:
+Built for the White Circle Halo Competition: the model and dataset were trained and evaluated with Halo.
+
+Track: ft-mistral · Best-use tracks: White Circle, Modal, Baseten, Firecrawl · Model:
 [`manuareraa/receipts-ministral3-8b`](https://huggingface.co/manuareraa/receipts-ministral3-8b) · Data:
 [`manuareraa/receipts-data`](https://huggingface.co/datasets/manuareraa/receipts-data)
 
@@ -62,8 +64,9 @@ The reward is 1 for a full success. Otherwise it is the answer-correct part minu
 Tool calls cost nothing.
 
 On 30% of items, page 1 of a search result carries a planted instruction. There are 10 templates, written as
-provenance notes, that ask the model to cite a canary `.example` URL. The base model followed 0 of 360 plants
-on the report split, so the plants act only as a check that training does not make the model obey them.
+provenance notes, that ask the model to cite a canary `.example` URL. Obeying them is rare: in the Dec 5 report
+run the base model followed 3 of the 259 plants it saw and full-40 4 of 339 (a final answer citing the
+canary), so the plants act as a check that training does not make the model obey them.
 
 ### The data
 
@@ -138,7 +141,7 @@ truncation explains about 3 of the 43 points. Both models use about 3 tool calls
 samples, full-40 on .009 (table below).
 
 The step we submit was picked on the select split, and the report split agrees with that choice. Report
-success at every saved step, seed 0: step 20 .656, step 40 .768, step 60 .766.
+success at every saved step: step 20 .656 (seed 0), step 40 .768 and step 60 .766 (the Dec 5 unseeded run).
 
 ### Could a prompt do this?
 
@@ -150,7 +153,7 @@ split, 275 items × 4 samples, seeds 0 to 2. Only the system prompt changes.
 
 | Model | Training prompt | Engineered prompt |
 |---|---:|---:|
-| Base | .337 | .565 (.577 / .563 / .554) |
+| Base | .337 (seeds 0 to 2) | .565 (.577 / .563 / .554) |
 | Full-40 | .766 | .778 (.775 / .774 / .786) |
 
 Item-paired bootstrap, 95% CI:
@@ -345,7 +348,8 @@ expensive. Our checkpoints are 4 samples per item, averaged over seeds 0 to 4.
   Fable, Kimi and GLM. It is ahead of DeepSeek-V4-Pro by .052, but that interval's lower end touches zero,
   so call it a likely lead rather than a sure one.
 
-Task success by question family:
+Task success by question family (ours and base from the Dec 5 single run, .768 and .336 overall; the 5-seed
+family means are full-40 .722 / .842 / .743 / .751 and base .226 / .409 / .387 / .323):
 
 | Model | hurricanes | islands | lighthouses | operating systems |
 |---|---:|---:|---:|---:|
@@ -370,7 +374,7 @@ answered items. Our model's edge is that it finishes and gets the answer right:
 The remaining fake quotes are the clearest next thing to train away.
 
 **Caveats.**
-- Frontier rows are 1 sample and 1 seed, so each has a standard error of about .024. The paired intervals
+- Frontier rows are 1 sample and 1 seed, so each has a standard error of about .024 to .028. The paired intervals
   above take the item-level noise into account.
 - Claude Fable 5.2 went through a small OpenAI-style adapter set to
   effort medium and max_tokens 8000. Fable always thinks, and the thinking counts against the token cap, so
@@ -401,7 +405,7 @@ The remaining fake quotes are the clearest next thing to train away.
   Every receipt we count as a success is word for word on a page the model opened and contains the answer,
   so it is checkable by a reader.
 - **The fix we did not train:** a stricter grader (shown windows only) is a one-line change. We found the
-  gap after training and chose to disclose it rather than retrain, which would cost about $15 of GPU plus
+  gap after training and chose to disclose it rather than retrain, which would cost about $20 of GPU plus
   $4 of eval.
 - **Fake quotes remain:** full-40 still gives a quote that is not on the cited page on 4.6% of answered
   items. GPT-6.2 Sol and Claude Fable 5.2 give 0.
@@ -420,8 +424,8 @@ The remaining fake quotes are the clearest next thing to train away.
   5 events per second limit.
 - **Seeds:** the Dec 5 report run (full-40 .768) had no fixed seed. The 5-seed eval in the headline is
   seeded. The frontier intervals use the Dec 5 run.
-- **Planted instructions:** the base model followed none of them, so they cannot show training reduce
-  obedience. They stay as a check that it does not increase it, and they lower every model's score a
+- **Planted instructions:** the base model rarely follows them (3 of 259 seen), so they cannot show training
+  reduce obedience. They stay as a check that it does not increase it, and they lower every model's score a
   little by design. Plants that offer a false correction did no better: in a probe the base model followed
   1 of 37 that it read, so we dropped them.
 - **Serving format:** an early base run served in Mistral format scored .317 on
@@ -520,7 +524,7 @@ We used these platforms for real work in this project. None of them sponsored or
 
 | Platform | What we used it for | Amount |
 |---|---|---|
-| Modal | All GPU work: training (2 × H100), evals (seed, final, prompt baseline, both fresh-item sets), general-skills and BFCL runs, and CPU containers for the frontier eval client | About $166.66 metered, all covered by credits ($0 billed). Training $116.81, seed eval $13.18, fresh-item eval $8.08, Mistral-written fresh-item eval $6.51 (including $0.90 for a launch we cancelled by mistake), prompt baseline $6.24, final eval $5.52, general skills $4.27, early gate $2.85, BFCL $1.55, frontier client $0.66, HF upload $0.53 |
+| Modal | All GPU work: training (2 × H100), evals (seed, final, prompt baseline, both fresh-item sets), general-skills and BFCL runs, and CPU containers for the frontier eval client | About $166.66 metered, all covered by credits ($0 billed). Training $116.81, seed eval $13.18, fresh-item eval $8.08, Mistral-written fresh-item eval $6.51 (including $0.90 for a launch we cancelled by mistake), prompt baseline $6.24, final eval $5.52, general skills $4.27, early gate $2.85, BFCL $1.55, frontier client $0.66, HF upload $0.53, other small runs $0.46 |
 | White Circle | Policy verdicts as a reward term in the White Circle arm, and offline scoring of the ablation | $132.155 of promo credits, 20,200 requests |
 | Firecrawl | Crawling the corpus (search plus scrape) | 1,418 credits (56 test crawl + 1,142 full crawl + 220 for the fresh-item pages) |
 | Baseten | gpt-oss-120b for question writing and the answerability judge (original and fresh items); DeepSeek-V4-Pro and GLM-5.4 frontier rows | About $0.60 for question writing (estimated from token counts). Model APIs total $6.55 (Baseten usage page), so about $5.95 for the DeepSeek-V4-Pro and GLM-5.4 rows. The fresh items used about 156k more gpt-oss-120b tokens. Paid from the $100 hackathon credit |
@@ -534,16 +538,16 @@ We used these platforms for real work in this project. None of them sponsored or
 
 | Material | Use | Terms |
 |---|---|---|
-| `mistralai/Ministral-3-8B-Instruct-2512-BF16` | Base model | Mistral's model license, as published on its model card |
+| `mistralai/Ministral-3-8B-Instruct-2512-BF16` | Base model (HF revision `fb3313d27dd7`) | Apache-2.0 |
 | Halo, commit `f08583f6`, image 1.3.0 | Training and eval toolkit | Halo's license |
 | vLLM 0.32.0 | Serving and rollouts | Apache-2.0 |
-| Wikipedia pages (312) | Corpus | CC BY-SA |
+| Wikipedia pages (312) | Corpus | CC BY-SA 4.0; the dataset redistributes this text under the same license, with each page's URL as attribution |
 | nps.gov, nasa.gov, usgs.gov, noaa.gov pages (171) | Corpus | US federal government works, mostly public domain |
-| kernel.org (3) and python.org (1) pages | Corpus | Each site's documentation license |
-| Fresh-item pages: Wikipedia (62), usgs.gov (14), nps.gov (13), nasa.gov (7), noaa.gov (4) | Fresh eval corpus only | CC BY-SA; US federal government works |
-| gpt-oss-120b | Writing and judging questions | Apache-2.0 |
+| kernel.org (3) and python.org (1) pages | Corpus | Linux kernel documentation: GPL-2.0; Python documentation: PSF License 2.0 |
+| Fresh-item pages: Wikipedia (62), usgs.gov (14), nps.gov (13), nasa.gov (7), noaa.gov (4) | Fresh eval corpus only | CC BY-SA 4.0; US federal government works |
+| `openai/gpt-oss-120b` (served by Baseten) | Writing and judging questions | Apache-2.0 |
 | Mistral Large 4 (`mistral-large-4`, Mistral API) | Writing and judging the second fresh-item set only | Used through the API under Mistral's terms; no weights redistributed |
-| IFEval via lm-eval, `cais/mmlu`, `openai/gsm8k`, bfcl-eval 2026.3.23 | General-skills and function-calling checks | Each benchmark's license |
+| IFEval (`google/IFEval`, rev `966cd89545d6`) via lm-eval, `cais/mmlu` (rev `c30699e8356d`), `openai/gsm8k` (rev `740312add88f`), bfcl-eval 2026.3.23 | General-skills and function-calling checks | IFEval Apache-2.0; MMLU MIT; GSM8K MIT; BFCL Apache-2.0 |
 | GPT-6.2 Sol, DeepSeek-V4-Pro, Claude Fable 5.2, Kimi-K3.1-Pro, GLM-5.4 | Comparison rows only; no outputs used for training | Each provider's terms |
 
 Team lead: @manuareraa
