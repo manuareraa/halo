@@ -24,7 +24,7 @@ from quotes import canonical_url, word_count
 
 logger = logging.getLogger(__name__)
 
-API = "https://api.firecrawl.dev/v1"
+API = "https://api.firecrawl.dev/v2"  # v1 returns HTTP 410 from 2026-12-10 15:00 UTC
 MIN_PAGE_WORDS = 300
 MAX_PAGE_CHARS = 60_000
 REQUEST_PAUSE_S = 0.5
@@ -58,7 +58,8 @@ def _credits(key: str) -> int | None:
     req = urllib.request.Request(f"{API}/team/credit-usage", headers={"Authorization": f"Bearer {key}"})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
-            return json.loads(r.read()).get("data", {}).get("remaining_credits")
+            data = json.loads(r.read()).get("data", {})
+            return data.get("remainingCredits", data.get("remaining_credits"))  # v2 is camelCase
     except Exception as e:  # a failed balance read must not stop the crawl
         logger.warning("credit read failed: %s", type(e).__name__)
         return None
