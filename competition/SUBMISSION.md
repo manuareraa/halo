@@ -27,6 +27,8 @@ used as the only anti-hack reward term, prevent it.
 Task success (fraction of episodes) on the 275-item held-out report split: **.336 → .766**, means over seeds
 0 to 4, 4 samples per item, vLLM 0.32.0 on H100, max 8 turns. Paired bootstrap gain +.430 [+.387, +.473].
 
+- Made-up citations (answers whose quote is on no page the model opened, or whose cited page it never opened):
+  .384 → .044, 5-seed means.
 - Per seed: .3355 → .7609, .3291 → .7682, .3455 → .7682, .3264 → .7700, .3445 → .7627.
 - Fresh items (282 questions, 4 new topics, 100 new pages, no overlap with any split): .301 → .786.
 - Same pages, 300 questions written by a different model (Mistral Large 4): .271 → .776; on the 215 not near
@@ -46,7 +48,8 @@ bash examples/grpo/environmental/receipts/run_train.sh --max_steps=40
 
 2 × H100 (trainer on one, vLLM on the other), about 150 minutes. Start the rollout server first: the vLLM
 line is in the header of `run_train.sh`, and the script expects the repo at `/workspace`. The eval command in `submission.yaml`
-scores a served model on one seed; the writeup's "How to reproduce" covers serving and the fresh items.
+downloads the pinned eval data, serves the checkpoint on one GPU if no server is set, and scores 3 seeds
+(about 12 minutes each on an H100); the writeup's "How to reproduce" covers it and the fresh items.
 
 ## What it builds on
 

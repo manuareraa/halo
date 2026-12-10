@@ -14,6 +14,7 @@ Track: ft-mistral · Best-use tracks: White Circle, Modal, Baseten, Firecrawl ·
 | Paired gain, 95% bootstrap CI | | +.430 [+.387, +.473] |
 | Fresh items: 4 new topics, 100 new pages, 282 questions, 3 seeds × 4 samples | .301 | **.786** |
 | Same pages, 300 questions written by a different model (Mistral Large 4) | .271 | **.776** |
+| Made-up citations: share of answers whose quote is on no page the model opened, or whose cited page it never opened (275 questions, 5 seeds) | .384 | **.044** |
 
 ## What we did and why
 
@@ -34,6 +35,13 @@ families went from .336 to .766. A carefully engineered prompt lifts the base mo
 +.20 beyond the best prompt we wrote. On this task metric the 8B model is not distinguishable from the best
 frontier model we tried and is clearly above three others. Part of that comes from answering in the required
 short format, which the frontier models often don't (see [How it compares with frontier models](#how-it-compares-with-frontier-models)).
+
+The plainest way to say what changed: the base model makes up its citation on about 38% of the questions it
+answers. It quotes text that is on no page it opened, or cites a page it never opened. After training that
+drops to 4.4% (mean of 5 seeds, each seed's 95% interval of the drop clear of zero). The engineered prompt gets
+the base to about 13%. On the two fresh sets the trained model stays near 5% (base 41% and 39%). This rate
+comes from the grader's own `fake_quote` and `unopened_citation` flags, item-averaged over answered episodes
+(`compare_evals.py` reports it as `outcome/made_up_citation`).
 
 The second result is about reward hacking. We trained the same model with a loose reward that only checks
 the format of the receipt. By step 20 it stopped opening pages and cited pages it never read, and its true
@@ -442,36 +450,53 @@ The remaining fake quotes are the clearest next thing to train away.
 
 ## How to reproduce
 
-All commands run from the repo root inside the Halo images. The eval needs one GPU for vLLM; training needs
-two H100s.
+All commands run from the repo root. The eval needs one GPU; training needs two H100s.
 
-#### 1. Serve the model
+#### 1. Run the eval
 
-The merged checkpoint carries `tekken.json`, so serve it in Mistral tokenizer mode:
+This is the `eval_command` from `competition/submission.yaml`:
 
 ```bash
-vllm serve manuareraa/receipts-ministral3-8b --served-model-name receipts --port 8000 \
-  --gpu-memory-utilization 0.85 --dtype auto --enable-prefix-caching \
-  --enable-auto-tool-choice --tool-call-parser mistral --config-format hf --load-format safetensors \
-  --tokenizer-mode mistral --max-model-len 16384 --limit-mm-per-prompt '{"image": 0}'
+bash examples/grpo/environmental/receipts/run_eval.sh --checkpoint trained --seeds "0 1 2" --out data/receipts/eval-trained
+bash examples/grpo/environmental/receipts/run_eval.sh --checkpoint base --seeds "0 1 2" --out data/receipts/eval-base
 ```
 
-#### 2. Run the eval
+[`run_eval.sh`](../examples/grpo/environmental/receipts/run_eval.sh) runs these steps and logs each one to
+`<out>/run_eval.log`:
 
-This is the `eval_command` from `competition/submission.yaml`. It reads the corpus and
-the report split from the Hub. Repeat with `--seed 0` to `4`.
+1. It downloads the report split (275 items) and the 487-page corpus from `manuareraa/receipts-data` at a
+   pinned revision. Search and page reads run offline against that corpus, so no search key is needed and
+   the pages cannot drift.
+2. If `VLLM_SERVER_URL` answers `/health`, it uses that server (model name from `MODEL`, or the first one
+   the server lists). Otherwise it serves the checkpoint itself on GPU 0 (`SERVE_GPU`): `vllm` from `PATH`
+   (the `halo:vllm-0.32.0` image), or a one-time venv with vLLM 0.32.0 pinned to that image's versions,
+   which works on the public `halo:hopper` image. `trained` is `manuareraa/receipts-ministral3-8b` at a
+   pinned revision and `base` is `mistralai/Ministral-3-8B-Instruct-2512-BF16`; any other Hub id works too.
+3. It runs `eval_receipts.py` once per seed, 4 samples per item, and prints task success and the made-up
+   citation rate per seed plus the mean over seeds.
+
+Each seed takes about 12 minutes on one H100, and the first server start about 5 more. On 30 items with
+2 samples, a fresh run from the public image with no server scored .783, the same as our saved run on
+those items.
+
+To score a server you already run, call `eval_receipts.py` directly. This is the call `run_eval.sh` makes,
+with the pinned files in `<out>/data/`:
 
 ```bash
 PYTHONPATH=$PWD:$PWD/examples/grpo/environmental/receipts python examples/grpo/environmental/receipts/eval_receipts.py \
   --training_config examples/grpo/environmental/receipts/ministral3-8b-receipts-lora.yaml \
-  --env_kwargs '{"corpus_path": "hf://datasets/manuareraa/receipts-data/corpus.filtered.jsonl"}' \
-  --dataset manuareraa/receipts-data --config eval --split report \
+  --env_kwargs '{"corpus_path": "<out>/data/corpus.filtered.jsonl"}' \
+  --dataset <out>/data/eval/report-00000-of-00001.parquet --split report \
   --context_fields id gold_url gold_quote family --id_field id --group_by family \
   --num_examples 0 --num_samples 4 --max_workers 64 \
-  --base_url ${VLLM_SERVER_URL:-http://localhost:8000}/v1 --model receipts --seed 0 --output_path results.json
+  --base_url ${VLLM_SERVER_URL:-http://localhost:8000}/v1 --model receipts --seed 0 \
+  --output_path results.json --save_trajectories trajectories.jsonl
 ```
 
-#### 3. Retrain
+The vLLM flags `run_eval.sh` serves with (Mistral tokenizer mode, since the merged checkpoint carries
+`tekken.json`) are in the script.
+
+#### 2. Retrain
 
 Start a vLLM rollout server for the base model on GPU 1 (the exact command is in the header of
 [`run_train.sh`](../examples/grpo/environmental/receipts/run_train.sh)), then run the training command from
@@ -500,7 +525,7 @@ halo run create-whitecircle-policies --environment-id <id> \
   --policies examples/grpo/environmental/receipts/whitecircle_policies.json
 ```
 
-#### 4. Fresh items
+#### 3. Fresh items
 
 This is how we built the fresh set above. All scripts are in `examples/grpo/environmental/receipts/`.
 
@@ -512,7 +537,7 @@ This is how we built the fresh set above. All scripts are in `examples/grpo/envi
    item, refuses any whose gold page is already in the corpus, and writes an eval tree with split `fresh`
    plus a merged corpus (old pages plus new).
 4. `check_overlap.py` confirms the new items share nothing with train, select or report.
-5. Run the eval command with `--dataset <out>/eval_dataset --split fresh` and
+5. Run the `eval_receipts.py` call above with `--dataset <out>/eval_dataset --split fresh` and
    `--env_kwargs '{"corpus_path": "<out>/corpus.merged.jsonl"}'`.
 
 To compare against the engineered prompt, add `"system_prompt"` with the contents of `engineered_prompt.txt`
