@@ -475,9 +475,11 @@ bash examples/grpo/environmental/receipts/run_eval.sh --checkpoint base --seeds 
 3. It runs `eval_receipts.py` once per seed, 4 samples per item, and prints task success and the made-up
    citation rate per seed plus the mean over seeds.
 
-Each seed takes about 12 minutes on one H100, and the first server start about 5 more. On 30 items with
-2 samples, a fresh run from the public image with no server scored .783, the same as our saved run on
-those items.
+We ran this command as written in a fresh container of the public `halo:hopper` image with no server, one
+H100 per model. The trained model took 32 minutes in all (about 9 minutes per seed) and scored .759, .765 and
+.765 (mean .763; made-up citations .052). The base model took 58 minutes (about 15 minutes per seed, since its
+episodes run longer) and scored .338, .335 and .330 (mean .334; made-up citations .385). Our saved runs on
+seeds 0 to 2 average .766 and .337; vLLM batching makes the samples differ from run to run, not the result.
 
 To score a server you already run, call `eval_receipts.py` directly. This is the call `run_eval.sh` makes,
 with the pinned files in `<out>/data/`:

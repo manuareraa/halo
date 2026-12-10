@@ -49,7 +49,7 @@ bash examples/grpo/environmental/receipts/run_train.sh --max_steps=40
 2 × H100 (trainer on one, vLLM on the other), about 150 minutes. Start the rollout server first: the vLLM
 line is in the header of `run_train.sh`, and the script expects the repo at `/workspace`. The eval command in `submission.yaml`
 downloads the pinned eval data, serves the checkpoint on one GPU if no server is set, and scores 3 seeds
-(about 12 minutes each on an H100); the writeup's "How to reproduce" covers it and the fresh items.
+(32 minutes for the trained model and 58 for the base model on one H100, from a fresh container); the writeup's "How to reproduce" covers it and the fresh items.
 
 ## What it builds on
 
