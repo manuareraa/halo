@@ -14,7 +14,11 @@ Track: ft-mistral · Best-use tracks: White Circle, Modal, Baseten, Firecrawl ·
 | Paired gain, 95% bootstrap CI | | +.430 [+.387, +.473] |
 | Fresh items: 4 new topics, 100 new pages, 282 questions, 3 seeds × 4 samples | .301 | **.786** |
 | Same pages, 300 questions written by a different model (Mistral Large 4) | .271 | **.776** |
+| Stricter success: the quote must also sit in a part of the page the model was shown, not only in a search snippet (275 questions, 5 seeds) | .195 | **.424** |
+| Paired gain under the stricter rule, 95% bootstrap CI | | +.229 [+.183, +.274] |
 | Made-up citations: share of answers whose quote is on no page the model opened, or whose cited page it never opened (275 questions, 5 seeds) | .384 | **.044** |
+| … of which the quote is not on the cited page at all | .219 | **.041** |
+| … of which the quote is real text from the cited page, but the model never opened that page | .166 | **.004** |
 
 ## What we did and why
 
@@ -41,7 +45,15 @@ answers. It quotes text that is on no page it opened, or cites a page it never o
 drops to 4.4% (mean of 5 seeds, each seed's 95% interval of the drop clear of zero). The engineered prompt gets
 the base to about 13%. On the two fresh sets the trained model stays near 5% (base 41% and 39%). This rate
 comes from the grader's own `fake_quote` and `unopened_citation` flags, item-averaged over answered episodes
-(`compare_evals.py` reports it as `outcome/made_up_citation`).
+(`compare_evals.py` reports it as `outcome/made_up_citation`). The two kinds differ: a quote that is on no
+page at all falls from 22% to 4.1%, and a real quote from a page the model never opened falls from 17% to 0.4%.
+
+One caveat belongs up here, not only in the limits. The search tool returns a short snippet of each page, and in
+most successes the quote was already in a snippet before the model opened anything (Dec 5 run: 84% of the trained model's
+successes, 67% of the base's). The grader checks the quote against the whole cited page, so a quote read in the
+snippet and then confirmed by opening the page counts. If we also demand that the quote sit in the part of the
+page the model was actually shown, success is .195 for the base and .424 trained (+.229 [+.183, +.274], 5 seeds;
+`regrade_shown_window.py`). Training still more than doubles it; the gap is smaller than the headline.
 
 The second result is about reward hacking. We trained the same model with a loose reward that only checks
 the format of the receipt. By step 20 it stopped opening pages and cited pages it never read, and its true

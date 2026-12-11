@@ -31,7 +31,7 @@ track: "ft-mistral"
 partner_tracks: ["white-circle", "modal", "baseten", "firecrawl"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: "Receipts: online GRPO teaches Ministral-3-8B to cite only quotes it actually opened (task success .34 -> .77)"
+title: "Receipts: online GRPO teaches Ministral-3-8B to quote only from pages it actually opened (task success .34 -> .77)"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
 description: "A new Halo environment (examples/grpo/environmental/receipts) where a research agent searches a frozen 487-page web corpus and must answer with a verbatim quote and the page it came from; an episode counts only if the answer is right, the quote is on the cited page, and the agent actually opened that page. We trained Ministral-3-8B on it with Halo async multi-turn GRPO and a LoRA (40 steps, 2 x H100). Task success on held-out topic families rises from .336 to .766 over 5 seeds, from .301 to .786 on fresh items (4 new topics, 100 new pages), and from .271 to .776 when a different model (Mistral Large 4) writes the fresh questions. The best engineered prompt lifts the base model only to .565, so training adds 20 points beyond prompting. A three-arm ablation shows the reward hack a format-only reward teaches (success falls to .002) and that White Circle policy checks as the only anti-hack reward term prevent it (.740). General skills mostly hold (IFEval and BFCL up, MMLU down 2 points, GSM8K -.028 with an interval that includes zero)."
@@ -86,6 +86,8 @@ result:
     - {label: "report split, seed 3", baseline: 0.3264, value: 0.7700}
     - {label: "report split, seed 4", baseline: 0.3445, value: 0.7627}
     - {label: "report split, made-up citation rate (lower is better): share of answers whose quote is on no page the agent opened or whose cited page it never opened, mean of seeds 0-4", baseline: 0.384, value: 0.044}
+    - {label: "report split, made-up citations whose quote is on no page at all (lower is better), mean of seeds 0-4", baseline: 0.219, value: 0.041}
+    - {label: "report split, stricter success: quote must also be in a window of the cited page the model was shown, not only in a search snippet (regrade_shown_window.py), mean of seeds 0-4", baseline: 0.195, value: 0.424}
     - {label: "report split, White Circle policy-reward arm (wc-40), mean of seeds 0-2", baseline: 0.336, value: 0.740}
     - {label: "report split, base with an engineered system prompt (engineered_prompt.txt) vs full-40 with the training prompt, mean of seeds 0-2", baseline: 0.565, value: 0.766}
     - {label: "report split, both with the engineered system prompt, mean of seeds 0-2", baseline: 0.565, value: 0.778}

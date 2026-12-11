@@ -28,7 +28,10 @@ Task success (fraction of episodes) on the 275-item held-out report split: **.33
 0 to 4, 4 samples per item, vLLM 0.32.0 on H100, max 8 turns. Paired bootstrap gain +.430 [+.387, +.473].
 
 - Made-up citations (answers whose quote is on no page the model opened, or whose cited page it never opened):
-  .384 → .044, 5-seed means.
+  .384 → .044, 5-seed means. Quotes on no page at all: .219 → .041; real quotes from a page never opened:
+  .166 → .004.
+- Stricter success, where the quote must also be in a part of the page the model was shown (not only in a
+  search snippet): .195 → .424, +.229 [+.183, +.274], 5 seeds (`regrade_shown_window.py`).
 - Per seed: .3355 → .7609, .3291 → .7682, .3455 → .7682, .3264 → .7700, .3445 → .7627.
 - Fresh items (282 questions, 4 new topics, 100 new pages, no overlap with any split): .301 → .786.
 - Same pages, 300 questions written by a different model (Mistral Large 4): .271 → .776; on the 215 not near
