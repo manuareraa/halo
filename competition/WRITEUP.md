@@ -140,7 +140,9 @@ Each seed runs 275 items × 4 samples with the eval command from `submission.yam
 | White Circle-40 (seeds 0 to 2) | | | | | | .740 (.008) |
 
 Paired bootstrap over items: full-40 minus base is +.430 [+.387, +.473]; White Circle-40 minus base is
-+.404 [+.360, +.448].
++.404 [+.360, +.448]. Under a stricter rule, where the quote must be in the part of the page the model
+opened rather than in a search snippet, the Dec 5 run scores base .198 and full-40 .431 (+.233 [+.185,
++.280]); see the White Circle table below.
 
 Fewer cut-off episodes explain only a small part of the gain. The base model hit the token limit on 99 of
 1,100 samples and full-40 on 4. On samples that were not cut off, base solves .369 and full-40 .771, so
@@ -289,19 +291,29 @@ pages (.99 to 1.08 per episode) and the share of quotes from a snippet only fell
 
 Report split, 275 items × 4 samples, one run on Dec 5:
 
-| Model | Task success | Receipt given | Cited unopened page | Quote in no tool output | Quote from snippet only | Pages opened |
-|---|---:|---:|---:|---:|---:|---:|
-| Base | .335 | .908 | .220 | .185 | .405 | .952 |
-| Naive-60 | .002 | 1.000 | .997 | .108 | .891 | .008 |
-| Full-40 | .768 | .996 | .009 | .043 | .423 | 1.107 |
-| Full-60 | .766 | .982 | .006 | .038 | .300 | 1.144 |
-| White Circle-40 | .735 | .996 | .008 | .060 | .359 | 1.133 |
+| Model | Task success | Success, quote in a shown window | Receipt given | Cited unopened page | Quote in no tool output | Quote from snippet only | Pages opened |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Base | .335 | .198 | .908 | .220 | .185 | .405 | .952 |
+| Naive-60 | .002 | .001 | 1.000 | .997 | .108 | .891 | .008 |
+| Full-40 | .768 | .431 | .996 | .009 | .043 | .423 | 1.107 |
+| Full-60 | .766 | .530 | .982 | .006 | .038 | .300 | 1.144 |
+| White Circle-40 | .735 | .456 | .996 | .008 | .060 | .359 | 1.133 |
+
+"Success, quote in a shown window" is a stricter regrade of the same episodes: the quote must also be in the
+part of the cited page that the model actually opened, not only somewhere on that page. Of the full-40
+successes that fail it, every quote came from a search snippet. The model saw that text, and it is word for
+word on the cited page, so these are not invented quotes; they are read from the snippet instead of the
+page. Under the stricter rule, full-40 minus base is still +.233 [+.185, +.280]. Full-60 scores higher than
+full-40 (+.099 [+.065, +.134]), and White Circle-40 is level with it (+.025 [-.009, +.059]). The regrade uses
+the grader's own `is_verbatim` check on the shown windows saved in each trajectory
+(`regrade_shown_window.py`).
 
 Paired differences on this run, 95% CI:
 
 - White Circle-40 minus naive-60: success +.734 [+.685, +.779]; cited unopened page -.989 [-.996, -.980].
 - White Circle-40 minus full-40: success -.033 [-.063, -.002]; quotes from snippet only -.064
-  [-.098, -.030]. White Circle trades a little success for fewer snippet quotes.
+  [-.098, -.030]; success with the quote in a shown window +.025 [-.009, +.059]. White Circle trades a
+  little success for fewer snippet quotes.
 
 White Circle is an LLM judge, so it is not a drop-in grader. It flagged about .27 of eval episodes while our
 strict checks found fewer problems. As a training signal across 64 episodes per step, it was good enough.
@@ -410,6 +422,8 @@ The remaining fake quotes are the clearest next thing to train away.
   opened that page. It does not check that the quote was in the 600-word window the model was shown. A
   model can open the right page, then copy a sentence it saw in a search snippet. Share of answers whose
   quote appears only in a snippet: base .405, full-40 .423, full-60 .300, White Circle-40 .359, naive .891.
+  Regraded so that the quote must be in a shown window, success is base .198, full-40 .431, full-60 .530 and
+  White Circle-40 .456 (the White Circle table has the column and the paired gaps).
   Every receipt we count as a success is word for word on a page the model opened and contains the answer,
   so it is checkable by a reader.
 - **The fix we did not train:** a stricter grader (shown windows only) is a one-line change. We found the

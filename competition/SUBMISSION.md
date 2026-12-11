@@ -59,7 +59,8 @@ sites) and the benchmarks we used are listed in the writeup's third-party materi
 ## Limits
 
 - The grader checks that the quote is on a page the agent opened, not that it was in the window shown, so a
-  quote copied from a search snippet of an opened page still counts.
+  quote copied from a search snippet of an opened page still counts. Regraded so that the quote must be in a
+  shown window, full-40 scores .431 against base .198 (+.233 [+.185, +.280]).
 - Each training arm ran once. About 10 to 17% of gold answers are noisy.
 - MMLU drops about 2 points; GSM8K drops .028 (interval includes zero). White Circle doubles step time.
 - Both fresh sets come from one crawl of 100 pages; the second set's questions are written by Mistral Large 4,
