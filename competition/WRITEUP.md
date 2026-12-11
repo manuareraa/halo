@@ -448,8 +448,8 @@ The remaining fake quotes are the clearest next thing to train away.
   strictly. Frontier models often add qualifiers ("About 8% per decade (95% CI of 2 to 15%)"), and those are
   marked wrong even when the receipt is valid and its quote supports the answer. That happens on 29% of
   Fable's episodes, 25% of Kimi's, 42% of GLM's and 18% of GPT-6.2 Sol's and DeepSeek-V4-Pro's, against 8.5%
-  for full-40 and 16% for base. Mean answer length is 1.9 words for full-40 and 2.9 to 10.8 for the frontier
-  rows. If every such answer counted as right, the ceilings would be GPT-6.2 Sol .97, Fable .96, DeepSeek .89,
+  for full-40 and 16% for base. Mean answer length is 1.9 words for full-40 (base 11.6, report seeds 0-2) and 2.9 to 10.8 for the
+  frontier rows, so part of the trained gain over base is learning the short-answer format. If every such answer counted as right, the ceilings would be GPT-6.2 Sol .97, Fable .96, DeepSeek .89,
   ours .85, GLM .83 and Kimi .82. So the fair claim is narrower: the 8B model learned to finish the task
   in the required format as well as the best frontier model, not that it researches better.
 - Generation errors were 0 in every row.
@@ -481,7 +481,9 @@ The remaining fake quotes are the clearest next thing to train away.
 
   At equal steps the stricter reward wins on the stricter rule, +.119 [+.072, +.166] (paired bootstrap),
   and loses on the loose rule, −.168 [−.207, −.126]. It also makes up more quotes that are not on the cited
-  page. Full reward at step 40 (the shipped model) reaches the same stricter score (.422, n.s. vs .444)
+  page. Much of the loose-rule loss is answer format: the stricter-reward model still writes 13.2-word answers
+  (base 11.6), while the full-reward models write 2.0 (step 20) and 1.9 (step 40), and the loose grader
+  matches short answers strictly. Full reward at step 40 (the shipped model) reaches the same stricter score (.422, n.s. vs .444)
   with a third of the made-up quotes (.042), so we kept it. Stricter-reward training past step 31 is untested.
 - **Fake quotes remain:** in the frontier comparison run, full-40 still gives a quote that is not on the
   cited page on 4.6% of answered items (4.1% over the 5 report-split seeds). GPT-6.2 Sol and Claude Fable 5.2 give 0.
@@ -644,7 +646,7 @@ We used these platforms for real work in this project. None of them sponsored or
 
 | Platform | What we used it for | Amount |
 |---|---|---|
-| Modal | All GPU work: training (2 × H100), evals (seed, final, prompt baseline, both fresh-item sets), general-skills and BFCL runs, and CPU containers for the frontier eval client | About $166.66 metered, all covered by credits ($0 billed). Training $116.81, seed eval $13.18, fresh-item eval $8.08, Mistral-written fresh-item eval $6.51 (including $0.90 for a launch we cancelled by mistake), prompt baseline $6.24, final eval $5.52, general skills $4.27, early gate $2.85, BFCL $1.55, frontier client $0.66, HF upload $0.53, other small runs $0.46 |
+| Modal | Training (2 × H100) and most evals, evals (seed, final, prompt baseline, both fresh-item sets), general-skills and BFCL runs, and CPU containers for the frontier eval client | About $228.86 metered, all covered by credits ($0 billed; `modal billing summary`). Second training seed plus its eval about $36.9, stricter-reward ablation training about $25.3 (stopped at step 31 by our $225 usage cap). Earlier work $166.66: training $116.81, seed eval $13.18, fresh-item eval $8.08, Mistral-written fresh-item eval $6.51 (including $0.90 for a launch we cancelled by mistake), prompt baseline $6.24, final eval $5.52, general skills $4.27, early gate $2.85, BFCL $1.55, frontier client $0.66, HF upload $0.53, other small runs $0.46 |
 | White Circle | Policy verdicts as a reward term in the White Circle arm, and offline scoring of the ablation | $132.155 of promo credits, 20,200 requests |
 | Firecrawl | Crawling the corpus (search plus scrape) | 1,418 credits (56 test crawl + 1,142 full crawl + 220 for the fresh-item pages) |
 | Baseten | gpt-oss-120b for question writing and the answerability judge (original and fresh items); DeepSeek-V4-Pro and GLM-5.4 frontier rows | About $0.60 for question writing (estimated from token counts). Model APIs total $6.55 (Baseten usage page), so about $5.95 for the DeepSeek-V4-Pro and GLM-5.4 rows. The fresh items used about 156k more gpt-oss-120b tokens. Paid from the $100 hackathon credit |
@@ -652,7 +654,7 @@ We used these platforms for real work in this project. None of them sponsored or
 | Nebius Token Factory | Kimi-K3.1-Pro frontier row | $4.86 before VAT, $5.72 with VAT (Nebius billing page) |
 | OpenRouter | GPT-6.2 Sol frontier row | $3.90 |
 | Anthropic API | Claude Fable 5.2 frontier row, on our own key | About $21.3 |
-| Hugging Face | Hosting the checkpoint and the dataset | |
+| Hugging Face | Hosting the model, adapters and dataset (private until release); HF Jobs 1 × H200 for the cross-hardware check and the stricter-reward ablation evals | About $16 of HF Jobs credit: about 2.85 H200-hours at $5/h from job run times, including about $1.50 each for 3 failed starts |
 
 ## Third-party materials
 
