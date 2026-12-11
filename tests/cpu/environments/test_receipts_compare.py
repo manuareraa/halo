@@ -13,10 +13,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "examples" / "grpo"
 compare_evals = importlib.import_module("compare_evals")
 
 
-def _sample(solved: float | None, fake: float = 0.0) -> dict:
+def _sample(solved: float | None, fake: float = 0.0, unopened: float = 0.0) -> dict:
     if solved is None:
         return {"trajectory": {"info": {"completed": False}}}
-    outcome = {"outcome/solve_rate": solved, "outcome/fake_quote": fake}
+    outcome = {"outcome/solve_rate": solved, "outcome/fake_quote": fake, "outcome/unopened_citation": unopened}
     return {"trajectory": {"info": {"completed": True, "receipts_outcome": outcome}}}
 
 
@@ -30,6 +30,11 @@ def test_item_means_average_samples_and_count_unfinished_as_unsolved():
     assert means["outcome/solve_rate"] == pytest.approx(1 / 3)
     assert means["unfinished"] == pytest.approx(1 / 3)
     assert means["outcome/fake_quote"] == pytest.approx(0.5)
+
+
+def test_a_made_up_citation_is_a_fake_quote_or_an_unopened_page():
+    items = compare_evals.item_means(_results({"a": [_sample(0.0, 1.0, 0.0), _sample(0.0, 0.0, 1.0), _sample(1.0)]}))
+    assert items["a"]["means"][compare_evals.MADE_UP] == pytest.approx(2 / 3)
 
 
 def test_a_finished_sample_without_the_stamp_is_refused():
