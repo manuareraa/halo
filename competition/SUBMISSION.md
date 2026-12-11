@@ -46,10 +46,11 @@ Task success (fraction of episodes) on the 275-item held-out report split: **.33
 ## How to reproduce
 
 ```bash
-bash examples/grpo/environmental/receipts/run_train.sh --max_steps=40
+bash examples/grpo/environmental/receipts/run_train.sh
 ```
 
-2 × H100 (trainer on one, vLLM on the other), about 150 minutes. Start the rollout server first: the vLLM
+2 × H100 (trainer on one, vLLM on the other), about 150 minutes. It trains on the same 60-step schedule as the
+shipped adapter and stops after the step-40 checkpoint (`checkpoint-40`). Start the rollout server first: the vLLM
 line is in the header of `run_train.sh`, and the script expects the repo at `/workspace`. The eval command in `submission.yaml`
 downloads the pinned eval data, serves the checkpoint on one GPU if no server is set, and scores 3 seeds
 (32 minutes for the trained model and 58 for the base model on one H100, from a fresh container); the writeup's "How to reproduce" covers it and the fresh items.

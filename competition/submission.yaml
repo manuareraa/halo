@@ -54,7 +54,7 @@ base_commit: "f08583f65e4bb927f0f3d61d6d16daaa01ef7824"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: "bash examples/grpo/environmental/receipts/run_train.sh --max_steps=40"       # ONE command that reproduces your result
+  command: "bash examples/grpo/environmental/receipts/run_train.sh"       # ONE command that reproduces your result
   config: "examples/grpo/environmental/receipts/ministral3-8b-receipts-lora.yaml"        # path of the configuration it uses, if any
   gpus: 2           # GPUs it needs, 1 to 8, on one node
   hardware: "H100"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
@@ -127,7 +127,7 @@ finetune:
   checkpoint: "https://huggingface.co/manuareraa/receipts-ministral3-8b"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "examples/grpo/environmental/receipts/ministral3-8b-receipts-lora.yaml"            # path of the Halo config you trained with
-  command: "bash examples/grpo/environmental/receipts/run_train.sh --max_steps=40"           # the training command you ran. Its seed goes in result.seed.
+  command: "bash examples/grpo/environmental/receipts/run_train.sh"           # the training command you ran. Its seed goes in result.seed.
   dataset: "https://huggingface.co/datasets/manuareraa/receipts-data"           # where your FULL training dataset is, on HuggingFace
   dataset_code: "examples/grpo/environmental/receipts/build_dataset.py"      # path of the code that generated it
   generated_with: ["Baseten: openai/gpt-oss-120b"]    # models that generated the data, each as "<service>: <model>"

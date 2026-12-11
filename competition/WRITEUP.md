@@ -558,11 +558,13 @@ Start a vLLM rollout server for the base model on GPU 1 (the exact command is in
 `submission.yaml` with the repo mounted at `/workspace` (about 150 minutes on 2 × H100):
 
 ```bash
-bash examples/grpo/environmental/receipts/run_train.sh --max_steps=40
+bash examples/grpo/environmental/receipts/run_train.sh
 ```
 
 The script fetches the train split and the corpus from the Hub into `data/receipts/`, checks the rollout
-server, trains on GPU 0, saves steps 20 and 40, and logs every step to `data/receipts/run_train-<time>.log`.
+server, trains on GPU 0 with the 60-step learning-rate schedule the shipped adapter used, stops once the
+step-40 checkpoint is saved (the adapter is `checkpoint-40`), and logs every step to
+`data/receipts/run_train-<time>.log`.
 
 We ran it on Modal with the launcher in
 [`examples/grpo/environmental/receipts/launch/`](../examples/grpo/environmental/receipts/launch/). It puts the

@@ -7,12 +7,18 @@
 #     --logprobs-mode processed_logprobs --enable-prefix-caching --enable-auto-tool-choice --tool-call-parser mistral \
 #     --config-format mistral --tokenizer-mode mistral --load-format mistral --max-model-len 16384
 # Run from the repo root mounted at /workspace (the config's corpus_path is absolute for the Ray actors):
-#   bash examples/grpo/environmental/receipts/run_train.sh [--max_steps=40] [extra --key=value overrides]
+#   bash examples/grpo/environmental/receipts/run_train.sh [extra --key=value overrides]
+# The shipped full-40 adapter is step 40 of a 60-step cosine schedule, so by default this trains with
+# MAX_STEPS=60 and stops once the step-40 checkpoint is saved (STOP_AT_STEP=40; 0 runs all MAX_STEPS).
+# Checkpoints go to OUTPUT_DIR (default checkpoints/receipts-ministral3-8b-lora); the adapter is checkpoint-40.
 # Every step is logged to data/receipts/run_train-<time>.log.
 set -euo pipefail
 
 DATA_REPO="manuareraa/receipts-data"
 RECIPE="examples/grpo/environmental/receipts"
+MAX_STEPS="${MAX_STEPS:-60}"
+STOP_AT_STEP="${STOP_AT_STEP:-40}"
+OUTPUT_DIR="${OUTPUT_DIR:-checkpoints/receipts-ministral3-8b-lora}"
 mkdir -p data/receipts
 LOG="data/receipts/run_train-$(date +%Y%m%d-%H%M%S).log"
 exec > >(tee -a "$LOG") 2>&1
@@ -40,8 +46,24 @@ EOF
 echo "[run_train] checking the rollout server on :8000"
 curl -sf http://localhost:8000/health >/dev/null || { echo "[run_train] no rollout server on :8000 (see header)" >&2; exit 3; }
 
-echo "[run_train] training"
+echo "[run_train] training: max_steps=$MAX_STEPS stop_at_step=$STOP_AT_STEP output_dir=$OUTPUT_DIR"
 PYTHONPATH="$PWD:$PWD/$RECIPE" CUDA_VISIBLE_DEVICES="${TRAIN_GPU:-0}" torchrun --nproc_per_node=1 \
-  "$RECIPE/train_receipts.py" "$RECIPE/ministral3-8b-receipts-lora.yaml" --max_steps=40 --save_strategy=steps --save_steps=20 --eval_steps=20 \
-  --rollout_server_url=http://localhost:8000 --report_to=none "$@"
-echo "[run_train] $(date -Is) done"
+  "$RECIPE/train_receipts.py" "$RECIPE/ministral3-8b-receipts-lora.yaml" --max_steps="$MAX_STEPS" \
+  --output_dir="$OUTPUT_DIR" --save_strategy=steps --save_steps=20 --eval_steps=20 \
+  --rollout_server_url=http://localhost:8000 --report_to=none "$@" &
+trainer=$!
+done_marker="$OUTPUT_DIR/checkpoint-$STOP_AT_STEP/trainer_state.json"
+while kill -0 "$trainer" 2>/dev/null; do
+  if [ "$STOP_AT_STEP" -gt 0 ] && [ -f "$done_marker" ]; then
+    sleep 30  # trainer_state.json is written last; let the save settle
+    echo "[run_train] step-$STOP_AT_STEP checkpoint complete ($done_marker); stopping the trainer"
+    kill -TERM "$trainer" 2>/dev/null || true
+    wait "$trainer" || true
+    echo "[run_train] $(date -Is) done: adapter at $OUTPUT_DIR/checkpoint-$STOP_AT_STEP"
+    exit 0
+  fi
+  sleep 10
+done
+rc=0; wait "$trainer" || rc=$?
+echo "[run_train] $(date -Is) trainer exited rc=$rc"
+exit "$rc"
