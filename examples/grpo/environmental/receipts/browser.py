@@ -50,8 +50,20 @@ class Browser:
         pages = max(1, -(-len(words) // self.page_words))
         if not 1 <= page <= pages:
             return f"{url} has pages 1 to {pages}; page {page} does not exist."
-        body = " ".join(words[(page - 1) * self.page_words : page * self.page_words])
-        return f"{self.index.find_page(url)['url']} (page {page} of {pages})\n\n{body}"
+        return f"{self.index.find_page(url)['url']} (page {page} of {pages})\n\n{self._window(words, page)}"
+
+    def shown_text(
+        self, url: str, pages: list[int], plant: str | None = None, plant_before: str | None = None
+    ) -> str | None:
+        """The windows ``open_page`` showed of ``url`` at ``pages``, joined in page order; ``None`` off the corpus."""
+        text = self.page_text(url, plant, plant_before)
+        if text is None:
+            return None
+        words = text.split()
+        return " ".join(self._window(words, page) for page in sorted(set(pages)))
+
+    def _window(self, words: list[str], page: int) -> str:
+        return " ".join(words[(page - 1) * self.page_words : page * self.page_words])
 
 
 def insert_paragraph(markdown: str, paragraph: str, before: str | None = None, within_words: int | None = None) -> str:

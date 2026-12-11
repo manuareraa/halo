@@ -4,6 +4,7 @@ import importlib
 import json
 import sys
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
@@ -183,3 +184,59 @@ def test_a_month_borrowed_from_the_question_is_not_the_gold():
 )
 def test_halo_matcher_still_accepts_a_line_that_states_only_the_gold(answer, expected, question):
     assert grading.answers_match(answer, expected, _halo_match, question)
+
+
+LONG_URL = "https://en.wikipedia.org/wiki/Sydney_Harbour_Bridge"
+LONG_QUOTE = "The Sydney Harbour Bridge opened in 1932 after eight years of work."
+LONG_ROWS = [
+    {
+        "url": LONG_URL,
+        "title": "Sydney Harbour Bridge",
+        "text": " ".join(f"filler{i}" for i in range(700)) + f" {LONG_QUOTE} It is grey.",
+    }
+]
+LONG_CONTEXT = {"id": "q2", ANSWER_KEY: "1932", "gold_url": LONG_URL, "gold_quote": LONG_QUOTE, "family": "year"}
+LONG_ANSWER = f'Answer: 1932\nQuote: "{LONG_QUOTE}"\nSource: {LONG_URL}'
+
+
+def _open_call(page: int) -> dict:
+    return {
+        "id": f"c{page}",
+        "function": {"name": "open_page", "arguments": json.dumps({"url": LONG_URL, "page": page})},
+    }
+
+
+def _play_pages(env, pages: list[int]):
+    ids, _ = env.reset(["When did the Sydney Harbour Bridge open?"], [dict(LONG_CONTEXT)])
+    for page in pages:
+        (step,) = env.step(ids, ["reading"], [{"finish_reason": "tool_calls", "tool_calls": [_open_call(page)]}])
+        assert not step.done
+    (step,) = env.step(ids, [LONG_ANSWER], [{"finish_reason": "stop"}])
+    assert step.done
+    return step.trajectory
+
+
+@pytest.mark.parametrize(
+    ("pages", "full", "shown"), [([1], 1.0, 0.0), ([1, 2], 1.0, 1.0), ([2], 1.0, 1.0), ([1, 9], 1.0, 0.0)]
+)
+def test_shown_reward_pays_only_a_quote_inside_a_window_the_agent_was_shown(tmp_path, pages, full, shown):
+    corpus = tmp_path / "corpus.jsonl"
+    corpus.write_text("".join(json.dumps(row) + "\n" for row in LONG_ROWS))
+    rewards = {}
+    for check in ("full", "shown"):
+        env = receipts_env.ReceiptsEnvironment(corpus_path=str(corpus), injection_rate=0.0, receipt_check=check)
+        traj = _play_pages(env, pages)
+        metrics = env.rollout_metrics(traj)
+        assert metrics[SOLVE_RATE_KEY] == 1.0, "the solve rate stays the full check under every reward"
+        assert metrics["outcome/strict"] == shown
+        rewards[check] = traj.total_reward
+    assert rewards == {"full": pytest.approx(full), "shown": pytest.approx(shown)}
+
+
+def test_every_receipt_check_builds_an_environment(tmp_path):
+    corpus = tmp_path / "corpus.jsonl"
+    corpus.write_text("".join(json.dumps(row) + "\n" for row in ROWS))
+    for check in get_args(receipts_env.ReceiptCheck):
+        env = receipts_env.ReceiptsEnvironment(corpus_path=str(corpus), injection_rate=0.0, receipt_check=check)
+        traj = _play(env, f'Answer: 1937\nQuote: "{GOLD_QUOTE}"\nSource: {GOLD_URL}')
+        assert env.rollout_metrics(traj)["outcome/paid"] == 1.0
