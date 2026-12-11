@@ -470,9 +470,19 @@ The remaining fake quotes are the clearest next thing to train away.
   has the column and the paired gaps); over 5 seeds, base .195 and full-40 .424.
   Every receipt we count as a success is word for word on a page the model opened and contains the answer,
   so it is checkable by a reader.
-- **The fix we did not train:** a stricter grader (shown windows only) is a one-line change. We found the
-  gap after training and chose to disclose it rather than retrain, which would cost about $20 of GPU plus
-  $4 of eval.
+- **We trained the stricter reward as an ablation.** Same recipe, but the reward only pays for a quote
+  inside a shown window. Our training credit ran out at step 31, so we compare checkpoints at step 20 of the
+  60-step schedule, each scored on report seeds 0-2 (275 items), on the same HF H200 setup:
+
+  | Step-20 checkpoint | Loose success | Stricter success | Quote not on the page |
+  |---|---|---|---|
+  | Full reward (shipped recipe) | .670 | .325 | .097 |
+  | Stricter reward | .503 | **.444** | .163 |
+
+  At equal steps the stricter reward wins on the stricter rule, +.119 [+.072, +.166] (paired bootstrap),
+  and loses on the loose rule, −.168 [−.207, −.126]. It also makes up more quotes that are not on the cited
+  page. Full reward at step 40 (the shipped model) reaches the same stricter score (.422, n.s. vs .444)
+  with a third of the made-up quotes (.042), so we kept it. Stricter-reward training past step 31 is untested.
 - **Fake quotes remain:** in the frontier comparison run, full-40 still gives a quote that is not on the
   cited page on 4.6% of answered items (4.1% over the 5 report-split seeds). GPT-6.2 Sol and Claude Fable 5.2 give 0.
 - **Decorative quotes:** the grader does not require the cited page to be the gold page. Any opened page
