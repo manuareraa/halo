@@ -9,6 +9,8 @@ so /server_info carries the same identity and patch list. GPU 1 serves, GPU 0 tr
     modal run examples/grpo/environmental/receipts/launch/modal_train.py::main --max-steps 2   # CPU checks, then 2 x H100
     modal run --detach examples/grpo/environmental/receipts/launch/modal_train.py::main --max-steps 60 --long \
         --config ministral3-8b-receipts-naive-lora.yaml                          # a training run, adapters saved
+    modal run --detach examples/grpo/environmental/receipts/launch/modal_train.py::main --max-steps 60 --long \
+        --seed 1 --stop-at-step 40     # another training seed of full-40: same schedule, stops after step 40
 
 GPU discipline: the CPU twin (same image, volume, secrets) must pass first: vLLM venv identity, Halo from our
 worktree, the training config parsed with the run's exact overrides, dataset and cached weights (both formats; the
@@ -279,8 +281,12 @@ def check_train_container(max_steps: int, config: str = DEFAULT_CONFIG, long: bo
     }
 
 
-def _serve_and_train(stamp: str, max_steps: int, train_args: list[str], cap_s: int, out_name: str) -> dict:
-    """2 x H100: vLLM on GPU 1 from the cached weights, then the trainer on GPU 0; either dying stops both."""
+def _serve_and_train(stamp: str, max_steps: int, train_args: list[str], cap_s: int, out_name: str,
+                     stop_at_step: int = 0) -> dict:
+    """2 x H100: vLLM on GPU 1 from the cached weights, then the trainer on GPU 0; either dying stops both.
+
+    stop_at_step > 0 stops the trainer once that step's checkpoint is complete (trainer_state.json is written last):
+    the run keeps max_steps' learning-rate schedule but pays only for the steps it needs."""
     heartbeat[stamp] = time.time()
     out = Path(f"/mnt/halo/gate1b/{stamp}")
     out.mkdir(parents=True, exist_ok=True)
@@ -308,8 +314,9 @@ def _serve_and_train(stamp: str, max_steps: int, train_args: list[str], cap_s: i
                 pass
             time.sleep(5)
         res["healthy_s"] = round(time.time() - t0)
+        ckpt_dir = Path(f"/mnt/halo/checkpoints/{out_name}-{stamp}")
         cmd = ["torchrun", "--nproc_per_node=1", "examples/grpo/environmental/receipts/train_receipts.py", *train_args,
-               f"--max_steps={max_steps}", f"--output_dir=/mnt/halo/checkpoints/{out_name}-{stamp}"]
+               f"--max_steps={max_steps}", f"--output_dir={ckpt_dir}"]
         trainer = subprocess.Popen(cmd, env={**os.environ, **COMMON_NCCL, **TRAIN_ENV, "CUDA_VISIBLE_DEVICES": "0"},
                                    cwd="/workspace", stdout=train_log, stderr=subprocess.STDOUT)
         res["stage"] = "training"
@@ -319,6 +326,11 @@ def _serve_and_train(stamp: str, max_steps: int, train_args: list[str], cap_s: i
                 return res
             if time.time() - t0 > cap_s - 180:
                 res["stage"] = "training hit the time cap"
+                return res
+            if stop_at_step and (ckpt_dir / f"checkpoint-{stop_at_step}" / "trainer_state.json").exists():
+                time.sleep(30)  # let the save finish its last writes
+                res["stage"] = f"done: stopped after the step-{stop_at_step} checkpoint"
+                res["checkpoint"] = str(ckpt_dir / f"checkpoint-{stop_at_step}")
                 return res
             time.sleep(10)
         res["train_rc"] = trainer.returncode
@@ -346,9 +358,11 @@ def train(stamp: str, max_steps: int, config: str = DEFAULT_CONFIG) -> dict:
 
 
 @app.function(**GPU_KW, timeout=LONG_TIMEOUT_S)
-def train_long(stamp: str, max_steps: int, config: str = DEFAULT_CONFIG) -> dict:
+def train_long(stamp: str, max_steps: int, config: str = DEFAULT_CONFIG, seed: int = -1, stop_at_step: int = 0) -> dict:
     """A training run: adapters and evals every LONG_SAVE_STEPS steps, capped at LONG_TIMEOUT_S."""
-    return _serve_and_train(stamp, max_steps, _train_args(config, True), LONG_TIMEOUT_S, Path(config).stem)
+    args = _train_args(config, True) + ([f"--seed={seed}"] if seed >= 0 else [])
+    name = Path(config).stem + (f"-seed{seed}" if seed >= 0 else "")
+    return _serve_and_train(stamp, max_steps, args, LONG_TIMEOUT_S, name, stop_at_step)
 
 
 def _call(fn: modal.Function, *args, wait_s: float):
@@ -392,15 +406,20 @@ def _stop_if_failed() -> None:
 
 
 @app.local_entrypoint()
-def main(max_steps: int = 2, cpu_only: bool = False, config: str = DEFAULT_CONFIG, long: bool = False):
+def main(max_steps: int = 2, cpu_only: bool = False, config: str = DEFAULT_CONFIG, long: bool = False, seed: int = -1,
+         stop_at_step: int = 0):
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     run_dir = Path.cwd() / "runs" / f"gate1b-{stamp}"
     run_dir.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
                         handlers=[logging.StreamHandler(sys.stdout), logging.FileHandler(run_dir / "run.log")],
                         force=True)
-    logger.info("gate1b start: max_steps=%d cpu_only=%s config=%s long=%s run_dir=%s", max_steps, cpu_only, config,
-                long, run_dir)
+    logger.info("gate1b start: max_steps=%d cpu_only=%s config=%s long=%s seed=%d stop_at_step=%d run_dir=%s", max_steps,
+                cpu_only, config, long, seed, stop_at_step, run_dir)
+    if (seed >= 0 or stop_at_step) and not long:
+        raise SystemExit("--seed and --stop-at-step apply to --long runs only")
+    if stop_at_step and (stop_at_step % LONG_SAVE_STEPS or stop_at_step >= max_steps):
+        raise SystemExit(f"--stop-at-step must be a multiple of {LONG_SAVE_STEPS} below --max-steps")
     box = _call(check_train_container, max_steps, config, long, wait_s=15 * 60)
     logger.info("train-container twin: %s", box)
     _require(box["vllm_rc"] == 0 and box["vllm"].startswith("0.32.0") and "vllm_image_identity_patch" in box["vllm"],
@@ -424,7 +443,8 @@ def main(max_steps: int = 2, cpu_only: bool = False, config: str = DEFAULT_CONFI
         return
     fn, cap_s = (train_long, LONG_TIMEOUT_S) if long else (train, TRAIN_TIMEOUT_S)
     logger.info("all CPU checks passed: starting 2 x H100 (cap %d min)", cap_s // 60)
-    res = _call_gpu(fn, stamp, max_steps, config, cap_s=cap_s)
+    extra = (seed, stop_at_step) if long else ()
+    res = _call_gpu(fn, stamp, max_steps, config, *extra, cap_s=cap_s)
     for name, text in res.pop("logs", {}).items():
         (run_dir / name).write_text(text)
         logger.info("saved %s (%d bytes)", name, len(text))
