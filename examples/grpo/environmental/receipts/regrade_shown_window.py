@@ -70,7 +70,9 @@ def episode_scores(episode: dict, pages: dict[str, str]) -> dict[str, float]:
 def _episodes(path: Path) -> Iterator[tuple[str, dict]]:
     """(item id, episode) from a trajectories ``.jsonl``, an eval ``results.json``, or a folder of either."""
     if path.is_dir():
-        files = sorted([*path.rglob("results.json"), *path.rglob("trajectories.jsonl")])
+        # An arm folder may hold both an eval's results.json and its trajectories.jsonl (the same episodes):
+        # read the results.json files if there are any, else the trajectories, never both.
+        files = sorted(path.rglob("results.json")) or sorted(path.rglob("trajectories.jsonl"))
         if not files:
             raise FileNotFoundError(f"{path} holds no results.json or trajectories.jsonl")
         for file in files:

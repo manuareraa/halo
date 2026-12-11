@@ -28,8 +28,8 @@ Task success (fraction of episodes) on the 275-item held-out report split: **.33
 0 to 4, 4 samples per item, vLLM 0.32.0 on H100, max 8 turns. Paired bootstrap gain +.430 [+.387, +.473].
 
 - Made-up citations (answers whose quote is on no page the model opened, or whose cited page it never opened):
-  .384 → .044, 5-seed means. Quotes on no page at all: .219 → .041; real quotes from a page never opened:
-  .166 → .004.
+  .384 → .044, 5-seed means. Quotes not word for word on the cited page: .219 → .041 (text on no corpus page at
+  all: .204 → .024); real quotes from a cited page never opened: .166 → .004.
 - Stricter success, where the quote must also be in a part of the page the model was shown (not only in a
   search snippet): .195 → .424, +.229 [+.183, +.274], 5 seeds (`regrade_shown_window.py`).
 - Per seed: .3355 → .7609, .3291 → .7682, .3455 → .7682, .3264 → .7700, .3445 → .7627.
@@ -64,7 +64,7 @@ sites) and the benchmarks we used are listed in the writeup's third-party materi
 
 - The grader checks that the quote is on a page the agent opened, not that it was in the window shown, so a
   quote copied from a search snippet of an opened page still counts. Regraded so that the quote must be in a
-  shown window, full-40 scores .431 against base .198 (+.233 [+.185, +.280]).
+  shown window, full-40 scores .424 against base .195 over 5 seeds (+.229 [+.183, +.274]).
 - Each training arm ran once. About 10 to 17% of gold answers are noisy.
 - MMLU drops about 2 points; GSM8K drops .028 (interval includes zero). White Circle doubles step time.
 - Both fresh sets come from one crawl of 100 pages; the second set's questions are written by Mistral Large 4,

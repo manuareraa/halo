@@ -17,7 +17,7 @@ Track: ft-mistral · Best-use tracks: White Circle, Modal, Baseten, Firecrawl ·
 | Stricter success: the quote must also sit in a part of the page the model was shown, not only in a search snippet (275 questions, 5 seeds) | .195 | **.424** |
 | Paired gain under the stricter rule, 95% bootstrap CI | | +.229 [+.183, +.274] |
 | Made-up citations: share of answers whose quote is on no page the model opened, or whose cited page it never opened (275 questions, 5 seeds) | .384 | **.044** |
-| … of which the quote is not on the cited page at all | .219 | **.041** |
+| … of which the quote is not word for word on the cited page | .219 | **.041** |
 | … of which the quote is real text from the cited page, but the model never opened that page | .166 | **.004** |
 
 ## What we did and why
@@ -45,15 +45,17 @@ answers. It quotes text that is on no page it opened, or cites a page it never o
 drops to 4.4% (mean of 5 seeds, each seed's 95% interval of the drop clear of zero). The engineered prompt gets
 the base to about 13%. On the two fresh sets the trained model stays near 5% (base 41% and 39%). This rate
 comes from the grader's own `fake_quote` and `unopened_citation` flags, item-averaged over answered episodes
-(`compare_evals.py` reports it as `outcome/made_up_citation`). The two kinds differ: a quote that is on no
-page at all falls from 22% to 4.1%, and a real quote from a page the model never opened falls from 17% to 0.4%.
+(`compare_evals.py` reports it as `outcome/made_up_citation`). The two kinds differ (each seed scored, then averaged): a
+quote that is not word for word on the cited page falls from 22% to 4.1%, and a real quote from a cited page the
+model never opened falls from 17% to 0.4%. Text found on no corpus page at all, the plainly invented kind, falls
+from 20% to 2.4%.
 
-One caveat belongs up here, not only in the limits. The search tool returns a short snippet of each page, and in
-most successes the quote was already in a snippet before the model opened anything (Dec 5 run: 84% of the trained model's
-successes, 67% of the base's). The grader checks the quote against the whole cited page, so a quote read in the
-snippet and then confirmed by opening the page counts. If we also demand that the quote sit in the part of the
+One caveat belongs up here, not only in the limits. The search tool returns a short snippet of each page, and the
+grader checks the quote against the whole text of the cited page once the model has opened it, so a quote first
+read in a snippet counts even if the window the model was shown did not hold it. If we also demand that the quote sit in the part of the
 page the model was actually shown, success is .195 for the base and .424 trained (+.229 [+.183, +.274], 5 seeds;
-`regrade_shown_window.py`). Training still more than doubles it; the gap is smaller than the headline.
+`regrade_shown_window.py`). Training still more than doubles it; the gap is smaller than the headline. The limits say how often quotes
+come from snippets.
 
 The second result is about reward hacking. We trained the same model with a loose reward that only checks
 the format of the receipt. By step 20 it stopped opening pages and cited pages it never read, and its true
@@ -83,9 +85,10 @@ Loose reward pays it. Grader: fails            | Grader: success (also under the
 (cited page never opened)                      |
 ```
 
-The answer is right in both. The difference is the receipt: on the left the model never opened the page it
-cites, and the loose reward cannot tell. Over the whole eval the loose reward would have paid 797 of the naive
-model's 1,099 finished episodes, while the full grader passes .002 of them.
+The answer is right in both. The difference is the receipt: on the left the model answered from a short
+search snippet and cited a page it never opened, as if it had checked it. The loose reward cannot tell that from a
+checked citation, so it pays it, and training on it taught the model to stop opening pages. Over the whole eval the loose reward would have paid 797 of the naive
+model's 1,099 finished episodes, while the full grader passes 2 of them.
 
 ## Method
 
@@ -461,15 +464,17 @@ The remaining fake quotes are the clearest next thing to train away.
   opened that page. It does not check that the quote was in the 600-word window the model was shown. A
   model can open the right page, then copy a sentence it saw in a search snippet. Share of answers whose
   quote appears only in a snippet: base .405, full-40 .423, full-60 .300, White Circle-40 .359, naive .891.
-  Regraded so that the quote must be in a shown window, success is base .198, full-40 .431, full-60 .530 and
-  White Circle-40 .456 (the White Circle table has the column and the paired gaps).
+  In the Dec 5 run the quote was in a snippet before any page was opened in 714 of 845 trained-model
+  successes and 246 of 369 base successes. Regraded so that the quote must be in a shown window, success on
+  that run (one seed) is base .198, full-40 .431, full-60 .530 and White Circle-40 .456 (the White Circle table
+  has the column and the paired gaps); over 5 seeds, base .195 and full-40 .424.
   Every receipt we count as a success is word for word on a page the model opened and contains the answer,
   so it is checkable by a reader.
 - **The fix we did not train:** a stricter grader (shown windows only) is a one-line change. We found the
   gap after training and chose to disclose it rather than retrain, which would cost about $20 of GPU plus
   $4 of eval.
-- **Fake quotes remain:** full-40 still gives a quote that is not on the cited page on 4.6% of answered
-  items. GPT-6.2 Sol and Claude Fable 5.2 give 0.
+- **Fake quotes remain:** in the frontier comparison run, full-40 still gives a quote that is not on the
+  cited page on 4.6% of answered items (4.1% over the 5 report-split seeds). GPT-6.2 Sol and Claude Fable 5.2 give 0.
 - **Decorative quotes:** the grader does not require the cited page to be the gold page. Any opened page
   passes if the quote is verbatim there and contains the gold answer. An unrelated sentence that happens to contain the answer would pass. Of
   full-40's 845 successes on the Dec 5 run, 30 cite a page other than the gold page. By eye, 1 of those

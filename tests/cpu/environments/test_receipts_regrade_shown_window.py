@@ -72,3 +72,13 @@ def test_eval_results_pool_seeds_and_leave_unfinished_episodes_out_of_the_made_u
     scores = regrade.item_scores(tmp_path)
     assert scores["7"]["graded"] == scores["7"]["strict"] == 0.5
     assert scores["7"]["made_up"] == 0.0
+
+
+def test_a_folder_with_both_an_eval_and_its_trajectories_counts_each_episode_once(tmp_path):
+    solved = _episode(window=f"{QUOTE}.", snippet="")
+    failed = _episode(window="", snippet="", solved=0.0)
+    (tmp_path / "results.json").write_text(json.dumps([{"id": 7, "group": "g", "samples": [{"trajectory": solved}]}]))
+    (tmp_path / "trajectories.jsonl").write_text(json.dumps({"type": "episode", "id": 7, **failed}) + "\n")
+    episodes = list(regrade._episodes(tmp_path))
+    assert len(episodes) == 1
+    assert regrade.item_scores(tmp_path)["7"]["graded"] == 1.0
