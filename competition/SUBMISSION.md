@@ -65,7 +65,7 @@ sites) and the benchmarks we used are listed in the writeup's third-party materi
 - The grader checks that the quote is on a page the agent opened, not that it was in the window shown, so a
   quote copied from a search snippet of an opened page still counts. Regraded so that the quote must be in a
   shown window, full-40 scores .424 against base .195 over 5 seeds (+.229 [+.183, +.274]).
-- Each training arm ran once. About 10 to 17% of gold answers are noisy.
+- The full arm ran on two training seeds: seed 42 (shipped) .766, seed 1 .718 (base .336); other arms ran once. About 10 to 17% of gold answers are noisy.
 - MMLU drops about 2 points; GSM8K drops .028 (interval includes zero). White Circle doubles step time.
 - Both fresh sets come from one crawl of 100 pages; the second set's questions are written by Mistral Large 4,
   not the training generator.

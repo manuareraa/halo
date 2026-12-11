@@ -479,7 +479,11 @@ The remaining fake quotes are the clearest next thing to train away.
   passes if the quote is verbatim there and contains the gold answer. An unrelated sentence that happens to contain the answer would pass. Of
   full-40's 845 successes on the Dec 5 run, 30 cite a page other than the gold page. By eye, 1 of those
   is decorative; the others are true facts from another page.
-- **One seed per training arm:** the ablation arms ran once each. The naive and full arms differ in both the
+- **Training seeds:** the full arm was rerun with trainer seed 1 (same recipe, stopped at step 40). It scores
+  .718 over eval seeds 0-2 against .766 for the shipped seed-42 run (paired difference -.048 [-.073, -.022])
+  and .734 on the fresh set (seed 0) against .781; its gain over base is +.382 [+.335, +.425] on the report set
+  and +.435 [+.385, +.485] on the fresh set. So the gain holds across training seeds, and the shipped run sits
+  at the upper end. The other ablation arms ran once each. The naive and full arms differ in both the
   success rule and the penalties, so the ablation does not separate those two effects. The White Circle arm
   ran 40 steps against 60 for the others, so compare the arms at steps 20 and 40.
 - **Logged curves for the full arm are low:** an env bug in how URLs with parentheses were parsed was fixed
