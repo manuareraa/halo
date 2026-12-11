@@ -131,8 +131,8 @@ finetune:
   dataset: "https://huggingface.co/datasets/manuareraa/receipts-data"           # where your FULL training dataset is, on HuggingFace
   dataset_code: "examples/grpo/environmental/receipts/build_dataset.py"      # path of the code that generated it
   generated_with: ["Baseten: openai/gpt-oss-120b"]    # models that generated the data, each as "<service>: <model>"
-  eval_command: "bash examples/grpo/environmental/receipts/run_eval.sh --checkpoint ${CHECKPOINT:-trained} --seeds \"${SEEDS:-0 1 2}\" --out ${OUT:-data/receipts/eval-${CHECKPOINT:-trained}}"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: "https://huggingface.co/datasets/manuareraa/receipts-data (config eval, split report, revision fcf0757842aff577a7f124265b82ba7964fabc04; eval_command pins it)"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  eval_command: "bash examples/grpo/environmental/receipts/run_eval.sh --checkpoint ${CHECKPOINT:-trained} --set ${SET:-report} --seeds \"${SEEDS:-0 1 2}\" --out ${OUT:-data/receipts/eval-${CHECKPOINT:-trained}-${SET:-report}}"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "https://huggingface.co/datasets/manuareraa/receipts-data (config eval, split report, revision be366b5f18785da778c44d20ff0ad363236f1a0c; eval_command pins it. SET=fresh or SET=fresh-mistral scores the two fresh-item sets in the same repo; make_fresh.sh writes new fresh items with your own model and key)"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 

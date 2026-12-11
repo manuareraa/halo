@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Score a model on the Receipts report split, end to end, from the repo root inside the Halo image:
+# Score a model on a Receipts item set, end to end, from the repo root inside the Halo image:
 #   bash examples/grpo/environmental/receipts/run_eval.sh [--checkpoint trained|base|<hub id>] [--seeds "0 1 2"]
-#                                                         [--num_samples 4] [--num_examples 0 (all)] [--out <dir>]
-# 1. Downloads the data at a pinned revision (report split + corpus) into <out>/data; search is offline BM25.
+#        [--set report|fresh|fresh-mistral] [--dataset <parquet or save_to_disk dir> --corpus <jsonl> [--split fresh]]
+#        [--num_samples 4] [--num_examples 0 (all)] [--out <dir>]
+# --set picks a pinned set: report (275 held-out items, the default), fresh (282 items on 100 pages crawled later,
+# 4 new families) or fresh-mistral (300 items from the same pages by another generator). --dataset/--corpus score
+# your own items instead, e.g. ones make_fresh.sh wrote; the corpus must hold every gold page.
+# 1. Downloads the data at a pinned revision (item set + corpus) into <out>/data; search is offline BM25.
 # 2. Uses the vLLM server at $VLLM_SERVER_URL if one answers /health (its first served model, or $MODEL).
 #    Otherwise serves the checkpoint itself on GPU $SERVE_GPU (default 0): with `vllm` from PATH, else from a
 #    venv it builds once with vLLM 0.32.0 pinned to the halo:vllm-0.32.0 image's versions, and stops it on exit.
@@ -13,13 +17,13 @@ set -euo pipefail
 
 RECIPE="examples/grpo/environmental/receipts"
 DATA_REPO="manuareraa/receipts-data"
-DATA_REV="fcf0757842aff577a7f124265b82ba7964fabc04"
+DATA_REV="be366b5f18785da778c44d20ff0ad363236f1a0c"
 TRAINED="manuareraa/receipts-ministral3-8b"
 TRAINED_REV="79169267dae5951bbd80c344762f36b878a3a612"
 BASE="mistralai/Ministral-3-8B-Instruct-2512-BF16"
 VLLM_VERSION="0.32.0"
 
-checkpoint=trained; seeds="0"; num_samples=4; num_examples=0; out=""
+checkpoint=trained; seeds="0"; num_samples=4; num_examples=0; out=""; set=report; dataset=""; corpus=""; split=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --checkpoint) checkpoint=$2; shift ;;
@@ -27,7 +31,11 @@ while [ $# -gt 0 ]; do
     --num_samples) num_samples=$2; shift ;;
     --num_examples) num_examples=$2; shift ;;
     --out) out=$2; shift ;;
-    -h|--help) sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    --set) set=$2; shift ;;
+    --dataset) dataset=$2; shift ;;
+    --corpus) corpus=$2; shift ;;
+    --split) split=$2; shift ;;
+    -h|--help) sed -n '2,15s/^# \{0,1\}//p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
   shift
@@ -38,6 +46,13 @@ case "$checkpoint" in
   *) model_id=$checkpoint; model_rev=main ;;
 esac
 
+case "$set" in report|fresh|fresh-mistral) ;; *) echo "--set must be report, fresh or fresh-mistral" >&2; exit 2 ;; esac
+if [ -n "$dataset$corpus" ]; then
+  { [ -e "$dataset" ] && [ -s "$corpus" ]; } || { echo "--dataset and --corpus go together and must exist" >&2; exit 2; }
+  dataset="$(cd "$(dirname "$dataset")" && pwd)/$(basename "$dataset")"
+  corpus="$(cd "$(dirname "$corpus")" && pwd)/$(basename "$corpus")"
+  set=custom
+fi
 [ -f "$RECIPE/eval_receipts.py" ] || { echo "run from the repo root ($RECIPE not found)" >&2; exit 2; }
 out=${out:-data/receipts/eval-$(date +%Y%m%d-%H%M%S)}
 mkdir -p "$out"
@@ -45,20 +60,34 @@ out=$(cd "$out" && pwd)
 LOG="$out/run_eval.log"
 exec > >(tee -a "$LOG") 2>&1
 log() { echo "[run_eval] $(date -Is) $*"; }
-log "start in $PWD: checkpoint $model_id@$model_rev, seeds '$seeds', $num_samples samples per item, out $out"
+log "start in $PWD: set $set, checkpoint $model_id@$model_rev, seeds '$seeds', $num_samples samples per item, out $out"
 
-log "step 1/3: data $DATA_REPO@$DATA_REV -> $out/data"
-python - "$DATA_REPO" "$DATA_REV" "$out/data" <<'EOF'
+if [ "$set" = custom ]; then
+  split=${split:-fresh}
+  log "step 1/3: your items $dataset (split $split), corpus $corpus"
+else
+  log "step 1/3: data $DATA_REPO@$DATA_REV ($set set) -> $out/data"
+  python - "$DATA_REPO" "$DATA_REV" "$out/data" "$set" <<'EOF'
 import sys
 from huggingface_hub import snapshot_download
 
-repo, rev, dest = sys.argv[1:]
-path = snapshot_download(repo, repo_type="dataset", revision=rev, local_dir=dest,
-                         allow_patterns=["README.md", "eval/*", "corpus.filtered.jsonl"])
+repo, rev, dest, item_set = sys.argv[1:]
+patterns = ["README.md", "corpus.filtered.jsonl"]
+patterns += ["eval/*"] if item_set == "report" else [f"{item_set}/*", "corpus.fresh-pages.jsonl"]
+path = snapshot_download(repo, repo_type="dataset", revision=rev, local_dir=dest, allow_patterns=patterns)
 print("[run_eval] data at", path)
 EOF
-report="$out/data/eval/report-00000-of-00001.parquet"
-for f in "$out/data/corpus.filtered.jsonl" "$report"; do [ -s "$f" ] || { log "$f missing after download"; exit 3; }; done
+  if [ "$set" = report ]; then
+    dataset="$out/data/eval/report-00000-of-00001.parquet"; corpus="$out/data/corpus.filtered.jsonl"; split=report
+  else
+    dataset="$out/data/$set/fresh-00000-of-00001.parquet"; corpus="$out/data/corpus.fresh-merged.jsonl"; split=fresh
+    [ -s "$out/data/corpus.fresh-pages.jsonl" ] || { log "corpus.fresh-pages.jsonl missing after download"; exit 3; }
+    # The fresh sets search the pinned 487 pages followed by the 100 fresh ones (587 pages).
+    cat "$out/data/corpus.filtered.jsonl" "$out/data/corpus.fresh-pages.jsonl" > "$corpus"
+  fi
+fi
+for f in "$corpus" "$dataset"; do [ -s "$f" ] || [ -d "$f" ] || { log "$f missing"; exit 3; }; done
+log "items $dataset (split $split); corpus $corpus ($(grep -c . "$corpus") pages)"
 
 server_pid=""
 stop_server() {
@@ -120,8 +149,8 @@ for seed in $seeds; do
   mkdir -p "$out/seed$seed"
   PYTHONPATH="$PWD:$PWD/$RECIPE" python "$RECIPE/eval_receipts.py" \
     --training_config "$RECIPE/ministral3-8b-receipts-lora.yaml" \
-    --env_kwargs "{\"corpus_path\": \"$out/data/corpus.filtered.jsonl\"}" \
-    --dataset "$report" --split report \
+    --env_kwargs "{\"corpus_path\": \"$corpus\"}" \
+    --dataset "$dataset" --split "$split" \
     --context_fields id gold_url gold_quote family --id_field id --group_by family \
     --num_examples "$num_examples" --num_samples "$num_samples" --max_workers 64 \
     --base_url "$url/v1" --model "$served" --seed "$seed" --output_path "$out/seed$seed/results.json" \

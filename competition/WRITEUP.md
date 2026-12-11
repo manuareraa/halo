@@ -519,6 +519,9 @@ bash examples/grpo/environmental/receipts/run_eval.sh --checkpoint trained --see
 bash examples/grpo/environmental/receipts/run_eval.sh --checkpoint base --seeds "0 1 2" --out data/receipts/eval-base
 ```
 
+Add `--set fresh` (282 items) or `--set fresh-mistral` (300 items) to score the two fresh-item sets from the
+same pinned dataset instead of the report split; section 3 shows how to write new ones with your own model.
+
 [`run_eval.sh`](../examples/grpo/environmental/receipts/run_eval.sh) runs these steps and logs each one to
 `<out>/run_eval.log`:
 
@@ -589,7 +592,23 @@ halo run create-whitecircle-policies --environment-id <id> \
 
 #### 3. Fresh items
 
-This is how we built the fresh set above. All scripts are in `examples/grpo/environmental/receipts/`.
+To write new questions with your own model and score a checkpoint on them, one command does it all. Any
+OpenAI-compatible endpoint works; the key is read from the variable `--api-key-env` names:
+
+```bash
+export API_KEY=...   # your key for that endpoint
+bash examples/grpo/environmental/receipts/make_fresh.sh --base-url https://api.example.com/v1 --model <model id> \
+  --out data/receipts/fresh-mine -- --checkpoint trained --seeds "0 1 2"
+```
+
+[`make_fresh.sh`](../examples/grpo/environmental/receipts/make_fresh.sh) downloads the pinned corpus and the 100
+fresh pages, has your model draft and judge questions from them (`questions.py`), rechecks every item and
+refuses any whose gold page is in the training corpus (`build_fresh.py`), then runs `run_eval.sh` on the new
+items against the 587-page corpus. Every step is logged to `<out>/make_fresh.log`, and replies are cached, so a
+rerun only redoes the eval (`--eval-only` skips straight to it). For a model that thinks, pass
+`--max-tokens 8000 --reasoning-effort low`. `--pages` takes your own crawl instead of our 100 pages.
+
+This is how we built the fresh sets above, step by step. All scripts are in `examples/grpo/environmental/receipts/`.
 
 1. Pick new topic families with no overlap with the existing 14 (ours: `topics.fresh.yaml`) and crawl them
    with `corpus.py` (Firecrawl key).
