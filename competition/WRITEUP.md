@@ -1,5 +1,7 @@
 # Receipts
 
+**AI research agents cite pages they never read. We trained one that can't.**
+
 An 8B model trained to answer with a quote from a page it actually opened.
 
 Built for the White Circle Halo Competition: the model and dataset were trained and evaluated with Halo.
