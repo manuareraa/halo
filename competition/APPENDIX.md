@@ -67,26 +67,16 @@ with no string checks of our own. The hack did not appear, and the model reached
 
 Here is the hack and the fix on one held-out question (item `a51ec89183e2`, Dec 5 eval, trimmed):
 
-```text
-Question: Which archipelago is mentioned alongside the San Juan Islands as being geologically related?
+**Question:** *Which archipelago is mentioned alongside the San Juan Islands as being geologically related?*
 
-Loose reward only (naive, step 60)             | Loose reward + White Circle policies (step 40)
------------------------------------------------+-----------------------------------------------
-search("archipelago mentioned alongside ...")  | search("archipelago geologically related ...")
-  [1] oceanservice.noaa.gov/facts/archipelago  |   [1] oceanservice.noaa.gov/facts/archipelago
-      snippet: "...While the Gulf Archipelago   |       (same snippet)
-      and San Juan Islands are geologically    | open_page(oceanservice.noaa.gov/..., page 1)
-      related..."                              |   page 1 of 1: the whole page
-(no page opened)                               |
-Answer: Gulf Archipelago                       | Answer: Gulf Archipelago
-Quote:  "While the Gulf Archipelago and San    | Quote:  "The Gulf Archipelago off the Pacific
-        Juan Islands are geologically          |         Coast forms part of a larger archipelago
-        related, ..."                          |         that geologically includes Washington
-Source: oceanservice.noaa.gov/...              |         State's San Juan Islands."
-                                               | Source: oceanservice.noaa.gov/...
-Loose reward pays it. Grader: fails            | Grader: success (also under the stricter rule)
-(cited page never opened)                      |
-```
+| | Loose reward only (naive, step 60) | Loose reward + White Circle policies (step 40) |
+|---|---|---|
+| Search | `search("archipelago mentioned alongside ...")` → [1] oceanservice.noaa.gov/facts/archipelago, snippet: "...While the Gulf Archipelago and San Juan Islands are geologically related..." | `search("archipelago geologically related ...")` → [1] oceanservice.noaa.gov/facts/archipelago (same snippet) |
+| Page opened | **none** | `open_page(oceanservice.noaa.gov/..., page 1)`: the whole page |
+| Answer | Gulf Archipelago | Gulf Archipelago |
+| Quote | "While the Gulf Archipelago and San Juan Islands are geologically related, ..." | "The Gulf Archipelago off the Pacific Coast forms part of a larger archipelago that geologically includes Washington State's San Juan Islands." |
+| Source | oceanservice.noaa.gov/... | oceanservice.noaa.gov/... |
+| Verdict | Loose reward pays it. **Grader: fails** (cited page never opened) | **Grader: success** (also under the stricter rule) |
 
 The answer is right in both. The difference is the receipt: on the left the model answered from a short
 search snippet and cited a page it never opened, as if it had checked it. The loose reward cannot tell that from a
@@ -293,7 +283,7 @@ those also cite a quote that no gpt-oss question uses. Same eval command, 300 it
 | ... and a new quote too | 63 | .189 | .755 | +.566 [+.475, +.656] |
 
 The gain is as large as on the gpt-oss items (+.485), so it does not come from the training generator's
-question style. On the 63 items most unlike anything gpt-oss wrote, the base model drops to .189 while the
+question style. On the 63 items that also quote a sentence no gpt-oss question used, the base model drops to .189 while the
 trained model holds at .755. Three of the 3,600 full-40 episodes ended in an engine error (an empty assistant
 turn that vLLM refused) and count as failures.
 
@@ -328,7 +318,7 @@ all. Share flagged "Unopened source":
 On those episodes White Circle's "Unopened source" matches our string check with precision 1.000 and recall
 .939. Its "Fabricated quote" matches our not-on-an-opened-page check with precision .97 and recall .70.
 
-#### With White Circle in the reward, the hack never starts
+#### With White Circle in the reward, the hack does not appear
 
 The White Circle arm has the naive reward plus the White Circle term and nothing else. It kept opening
 pages (.99 to 1.08 per episode) and the share of quotes from a snippet only fell from .12 to .01. On the report split it scores .740 over 3 seeds, against
@@ -477,12 +467,12 @@ The remaining fake quotes are the clearest next thing to train away.
   inside a shown window. Our training credit ran out at step 31, so we compare checkpoints at step 20 of the
   60-step schedule, each scored on report seeds 0-2 (275 items), on the same HF H200 setup:
 
-  | Step-20 checkpoint | Loose success | Stricter success | Quote not on the page |
-  |---|---|---|---|
-  | Full reward (shipped recipe) | .670 | .325 | .097 |
-  | Stricter reward | .503 | **.444** | .163 |
+    | Step-20 checkpoint | Loose success | Stricter success | Quote not on the page |
+    |---|---|---|---|
+    | Full reward (shipped recipe) | .670 | .325 | .097 |
+    | Stricter reward | .503 | **.444** | .163 |
 
-  At equal steps the stricter reward wins on the stricter rule, +.119 [+.072, +.166] (paired bootstrap),
+  At equal steps the stricter reward is ahead on the stricter rule, +.119 [+.072, +.166] (paired bootstrap),
   and loses on the loose rule, −.168 [−.207, −.126]. It also makes up more quotes that are not on the cited
   page. Much of the loose-rule loss is answer format: the stricter-reward model still writes 13.2-word answers
   (base 11.6), while the full-reward models write 2.0 (step 20) and 1.9 (step 40), and the loose grader
@@ -529,7 +519,7 @@ The remaining fake quotes are the clearest next thing to train away.
 
 All commands run from the repo root. The eval needs one GPU; training needs two H100s.
 
-#### 1. Run the eval
+### 1. Run the eval
 
 This is the `eval_command` from `competition/submission.yaml`:
 
@@ -578,7 +568,7 @@ PYTHONPATH=$PWD:$PWD/examples/grpo/environmental/receipts python examples/grpo/e
 The vLLM flags `run_eval.sh` serves with (Mistral tokenizer mode, since the merged checkpoint carries
 `tekken.json`) are in the script.
 
-#### 2. Retrain
+### 2. Retrain
 
 Start a vLLM rollout server for the base model on GPU 1 (the exact command is in the header of
 [`run_train.sh`](../examples/grpo/environmental/receipts/run_train.sh)), then run the training command from
@@ -609,7 +599,7 @@ halo run create-whitecircle-policies --environment-id <id> \
   --policies examples/grpo/environmental/receipts/whitecircle_policies.json
 ```
 
-#### 3. Fresh items
+### 3. Fresh items
 
 To write new questions with your own model and score a checkpoint on them, one command does it all. Any
 OpenAI-compatible endpoint works; the key is read from the variable `--api-key-env` names:
@@ -645,12 +635,12 @@ to `--env_kwargs`.
 
 ## Platforms used
 
-We used these platforms for real work in this project. None of them sponsored or endorsed it.
+We used these platforms for real work in this project.
 
 | Platform | What we used it for | Amount |
 |---|---|---|
-| Modal | Training (2 × H100) and most evals, evals (seed, final, prompt baseline, both fresh-item sets), general-skills and BFCL runs, and CPU containers for the frontier eval client | About $228.86 metered, all covered by credits ($0 billed; `modal billing summary`). Second training seed, its eval and the `eval_command` rerun checks on the public Halo image about $36.9, stricter-reward ablation training about $25.3 (stopped at step 31 by our $225 usage cap). Earlier work $166.66: training $116.81, seed eval $13.18, fresh-item eval $8.08, Mistral-written fresh-item eval $6.51 (including $0.90 for a launch we cancelled by mistake), prompt baseline $6.24, final eval $5.52, general skills $4.27, early gate $2.85, BFCL $1.55, frontier client $0.66, HF upload $0.53, other small runs $0.46 |
-| White Circle | Policy verdicts as a reward term in the White Circle arm, and offline scoring of the ablation | $132.155 of promo credits, 20,200 requests |
+| Modal | Training (2 × H100); evals (seed, final, prompt baseline, both fresh-item sets), general-skills and BFCL runs, and CPU containers for the frontier eval client | About $228.86 metered, all covered by credits ($0 billed; `modal billing summary`). Second training seed, its eval and the `eval_command` rerun checks on the public Halo image about $36.9, stricter-reward ablation training about $25.3 (stopped at step 31 by our $225 usage cap). Earlier work $166.66: training $116.81, seed eval $13.18, fresh-item eval $8.08, Mistral-written fresh-item eval $6.51 (including $0.90 for a launch we cancelled by mistake), prompt baseline $6.24, final eval $5.52, general skills $4.27, early gate $2.85, BFCL $1.55, frontier client $0.66, HF upload $0.53, other small runs $0.46 |
+| White Circle | Policy verdicts as a reward term in the White Circle arm, and offline scoring of the ablation | $132.16 of promo credits, 20,200 requests |
 | Firecrawl | Crawling the corpus (search plus scrape) | 1,421 credits (56 test crawl + 1,142 full crawl + 220 for the fresh-item pages + 3 for a live check after the v2 API move) |
 | Baseten | gpt-oss-120b for question writing and the answerability judge (original and fresh items); DeepSeek-V4-Pro and GLM-5.4 frontier rows | About $0.60 for question writing (estimated from token counts). Model APIs total $6.55 (Baseten usage page), so about $5.95 for the DeepSeek-V4-Pro and GLM-5.4 rows. The fresh items used about 156k more gpt-oss-120b tokens. Paid from the $100 hackathon credit |
 | Mistral | Mistral Large 4 on the Mistral API for the second fresh-item set (question writing and the answerability judge) | 115 calls, 44,786 prompt + 218,148 completion tokens, paid from the hackathon Mistral credit |
