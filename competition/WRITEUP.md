@@ -19,6 +19,8 @@ caveats: [APPENDIX.md](APPENDIX.md)
 | Paired gain under the stricter rule, 95% bootstrap CI | | +.229 [+.183, +.274] |
 | Made-up citations: share of answers whose quote is on no page the model opened, or whose cited page it never opened (275 questions, 5 seeds) | .384 | **.044** |
 
+![Bar chart: success rates for the base model and the trained model on four test sets, and the share of made-up citations before and after training](figures/results.png)
+
 ## What we did and why
 
 A research agent should show where its answer came from. Most agents print a link and a sentence, and
@@ -66,6 +68,10 @@ One held-out question (item `a51ec89183e2`, trimmed):
 Both answers are right. On the left the model answered from a snippet and cited a page it never opened. Over
 the whole eval the loose reward would have paid 797 of that model's 1,099 finished episodes; the full grader
 passes 2.
+
+![Two real episodes on the same question. Left, the Receipts-trained model searches, opens the National Park Service page and quotes it. Right, the model trained on the naive reward copies the quote from the search snippet and cites a page it opened zero times](figures/two-rewards.png)
+
+The same failure on another question, from the Dec 5 eval. Left: the full-reward model (full-40) opens the page and quotes it. Right: the model trained on the naive reward (naive-60) opens no page and copies the quote from the search snippet. Both answers are right; only the left one has a receipt.
 
 ## Method
 
