@@ -102,7 +102,7 @@ All numbers below are on the 275 report items unless noted; full tables in the [
 
 **Could a prompt do this?** We wrote the best prompt we could for the base model
 ([`engineered_prompt.txt`](../examples/grpo/environmental/receipts/engineered_prompt.txt)): six rules, one per
-failure seen in base trajectories, plus a worked example. It lifts base from .337 to .565. The trained model
+failure seen in base trajectories, plus a worked example. It lifts base from .337 to .565 (both seeds 0-2). The trained model
 with the plain training prompt is +.201 [+.162, +.240] above that, and the engineered prompt adds nothing to the
 trained model (+.012, n.s.).
 
@@ -110,8 +110,8 @@ trained model (+.012, n.s.).
 glaciers, railway tunnels) and wrote 282 questions with the same generator. No gold page is in the corpus, and
 the old pages stay in as distractors. Base .301, engineered prompt .601, trained **.786** (+.485 [+.440, +.531]),
 ahead of both in every family. To rule out learning one generator's style, Mistral Large 4 wrote 300 more questions
-from the same pages: base .271, trained **.776** (+.505). On the 63 items least like any gpt-oss question, base
-drops to .189 and the trained model holds at .755.
+from the same pages: base .271, trained **.776** (+.505). On the 215 not near any gpt-oss question it is .253 → .761,
+and on the 63 least like any of them base drops to .189 while the trained model holds at .755.
 
 **Leaks.** Select and report share families, so we also scored the 113 report items whose gold page no select
 item uses: base .322, trained .694 (+.373). The gain holds where checkpoint picking could not help.
@@ -121,14 +121,19 @@ while answers stayed mostly right: the receipts became unverified, not mostly in
 episodes, White Circle's "Unopened source" flag rose from .12 to 1.00 across training (full arm: .08 to 0), and
 matched our string check with precision 1.000 and recall .939. With White Circle in the reward the model kept
 opening pages and scored .740 over 3 seeds, against .766 for our hand-written checks and .002 for naive. Under the
-stricter rule it is level with full-40 (.456 vs .431, n.s.) and takes fewer quotes from snippets. White Circle is
+stricter rule it is level with full-40 (.456 vs .431 in one Dec 5 run, seed 0, n.s.) and takes fewer quotes from snippets. White Circle is
 an LLM judge and noisier than our checks, but across 64 episodes per step it was a good enough reward.
+
+What this adds to the usual reward-hacking demo: the hack is learned online by a multi-turn agent that calls
+tools, not in single-turn offline data; it is total (true success .002), not a few points; White Circle is the
+only guard in its arm, with no hand-written check behind it, and training stays stable for 40 steps; and we
+measured the policy against ground truth (precision 1.000, recall .939) instead of trusting its flags.
 
 **A stricter reward.** We also trained with a reward that only pays a quote inside a shown window. Usage limits
 stopped it at step 31, so we compare step-20 checkpoints (seeds 0-2): it wins on the stricter rule (.444 vs .325,
 +.119 [+.072, +.166]) and loses on the loose one (.503 vs .670), mostly because it still writes 13-word answers.
 It also makes up more quotes (.163 vs .097). The shipped step-40 model already reaches .422 on the stricter rule
-with .042 made-up quotes, so we kept it.
+with .042 made-up quotes (seeds 0-2; .424 and .041 over seeds 0-4), so we kept it.
 
 **General skills** (greedy, base → trained): IFEval .588 → .625 (up), MMLU .684 → .666 (−.018), GSM8K .834 →
 .806 (interval includes zero), BFCL v4 non-live 81.8% → 84.7%. One tool-use task did not hurt general tool
@@ -191,17 +196,18 @@ Modal launchers, the other arms' configs and the White Circle policy setup are i
 
 None of these platforms sponsored or endorsed the project.
 
-| Platform | What we used it for | Amount |
-|---|---|---|
-| Modal | Training (2 × H100), most evals, general-skills and BFCL runs, frontier eval client | About $228.86 metered, all covered by credits ($0 billed): training $116.81, second training seed and its eval about $36.9, stricter-reward training about $25.3, evals and other runs the rest (itemised in the appendix) |
-| White Circle | Policy verdicts as a reward term, and offline scoring of the ablation | $132.155 of promo credits, 20,200 requests |
-| Firecrawl | Crawling the corpus and the fresh pages | 1,418 credits |
-| Baseten | gpt-oss-120b question writing and judging; DeepSeek-V4-Pro and GLM-5.4 frontier rows | $6.55 total (about $0.60 for questions) from the hackathon credit |
-| Mistral | Mistral Large 4 for the second fresh-item set | 115 calls, about 263k tokens, from the hackathon credit |
-| Nebius Token Factory | Kimi-K3.1-Pro frontier row | $5.72 with VAT |
-| OpenRouter | GPT-6.2 Sol frontier row | $3.90 |
-| Anthropic API | Claude Fable 5.2 frontier row | About $21.3 |
-| Hugging Face | Hosting model, adapters and dataset; HF Jobs 1 × H200 for the cross-hardware check and the stricter-reward evals | About $16 of HF Jobs credit (about 2.85 H200-hours, estimated from job run times) |
+| Platform | What ran there | How much | Why this platform |
+|---|---|---|---|
+| Modal | All six GRPO training runs (gate, naive, full, White Circle, full arm seed 1, stricter reward), each in one 2 × H100 container (trainer on one GPU, vLLM on the other). Evals in 1 × H100 containers: seed, final, prompt baseline, both fresh-item sets, general skills, BFCL, and a rerun of the manifest `eval_command` on the public Halo image (`hopper-1.3.0`). CPU containers for pre-launch checks, adapter merges and the frontier-eval client | About 15 h of 2 × H100 training and about 13 H100-hours of evals (from run logs). $228.86 metered, all credits ($0 billed): training $116.81; seed-1 training, its eval and the `eval_command` rerun checks $36.9; stricter-reward training $25.3 (stopped at step 31 by our usage cap); evals and other runs the rest (itemised in the appendix) | Serverless H100s that run Halo's image as is; trainer and vLLM share one container |
+| White Circle | Three custom policies (Fabricated quote, Unopened source, Followed embedded instruction), judged on the full episode with tool calls and page text. (1) The only anti-hack reward term of the White Circle arm: 40 GRPO steps, about 2,760 rollouts. (2) Offline scoring of 200 naive- and full-arm episodes (1,840 events): "Unopened source" matches our string check at precision 1.000, recall .939 | $132.16 of promo credits, 20,200 requests in December (dashboard). Doubles step time (about 400 s vs 200 s) | Policy verdicts as an RL reward, with no hand-written checks in that arm |
+| Firecrawl | Search plus scrape for every page in the project: 500 pages crawled and filtered to the 487-page corpus, 100 pages for the 4 fresh-item topics, and a live check after the v2 API move. Pages are frozen, so training and every rerun see the same text; `corpus.py` crawls new topics with your own key | 1,421 credits (56 trial, 1,142 main crawl, 220 fresh pages, 3 v2 check) | Real web pages as clean text |
+| Baseten | `openai/gpt-oss-120b` wrote and judged the questions: 1,747 drafted, 1,325 kept for train, select and report; 282 kept for the first fresh set. Default generator of `make_fresh.sh`. Also the DeepSeek-V4-Pro and GLM-5.4 frontier rows (275 items each) | $6.55 on the usage page (Dec 7, before the fresh-item run of about 156k tokens); question writing about $0.60 (estimated from token counts); hackathon credit | OpenAI-style API for an open generator and judge |
+| Mistral API | Mistral Large 4 wrote and judged the second fresh set (300 questions) | 115 calls, 44,786 prompt + 218,148 completion tokens, hackathon credit | A second generator family |
+| Nebius Token Factory | Kimi-K3.1-Pro frontier row (275 items) | $5.72 with VAT | |
+| OpenRouter | GPT-6.2 Sol frontier row (275 items) | $3.90 | |
+| Anthropic API | Claude Fable 5.2 frontier row (275 items), our own key | About $21.3 | |
+| Hugging Face | Hosts the model, adapters and dataset; HF Jobs 1 × H200 for the cross-hardware check and the matched-step stricter-reward evals | About $16 of HF Jobs credit (about 2.85 H200-hours plus 3 failed starts) | Second hardware type |
+| Claude Code | Coding agent for the code, runs and writeup | | |
 
 ## Third-party materials
 
