@@ -131,6 +131,10 @@ opening pages and scored **.740** over 3 seeds, against .766 for our hand-writte
 stricter rule it is level with full-40 (.456 vs .431 in one Dec 5 run, seed 0, n.s.) and takes fewer quotes from snippets. White Circle is
 an LLM judge and noisier than our checks, but across 64 episodes per step it was a good enough reward.
 
+![Line chart of pages opened per episode over GRPO training steps for the three reward arms. Under the naive reward it falls from about 1 to 0 by step 20 and stays there through step 60. Under the Receipts reward and under the naive reward plus the White Circle policy it stays near 1.1 pages per episode](figures/training-curves.png)
+
+Pages opened per episode during training, from each arm's training log (64 episodes per step; the White Circle arm ran 40 steps). The naive arm learns the hack around step 10 and never comes back.
+
 What this adds to the usual reward-hacking demo: the hack is learned online by a multi-turn agent that calls
 tools, not in single-turn offline data; it is total (true success .002), not a few points; White Circle is the
 only guard in its arm, with no hand-written check behind it, and training stays stable for 40 steps; and we
