@@ -4,7 +4,7 @@ An 8B model trained to answer with a quote from a page it actually opened.
 
 Built for the White Circle Halo Competition: the model and dataset were trained and evaluated with Halo.
 
-Track: ft-mistral · Best-use tracks: White Circle, Modal, Baseten, Firecrawl · Model:
+Track: ft-mistral · Best-use tracks: White Circle, Modal, Baseten, Firecrawl, Lovable · Interactive site: [seven-paths-in-motion.lovable.app](https://seven-paths-in-motion.lovable.app/) · Model:
 [`manuareraa/receipts-ministral3-8b`](https://huggingface.co/manuareraa/receipts-ministral3-8b) · Data:
 [`manuareraa/receipts-data`](https://huggingface.co/datasets/manuareraa/receipts-data) · Full tables and
 caveats: [APPENDIX.md](APPENDIX.md)
@@ -220,6 +220,7 @@ Modal launchers, the other arms' configs and the White Circle policy setup are i
 | OpenRouter | GPT-6.2 Sol frontier row (275 items) | $3.90 | |
 | Anthropic API | Claude Fable 5.2 frontier row (275 items), our own key | About $21.3 | |
 | Hugging Face | Hosts the model, adapters and dataset; HF Jobs 1 × H200 for the cross-hardware check and the matched-step stricter-reward evals | About $16 of HF Jobs credit (about 2.85 H200-hours plus 3 failed starts) | Second hardware type |
+| Lovable | The interactive results site (https://seven-paths-in-motion.lovable.app/): training curves per step for the three reward arms and example episodes, all from our exported run data | Credits from our Lovable plan | A public, explorable view of the results without running anything |
 | Claude Code | Coding agent for the code, runs and writeup | | |
 
 ## Third-party materials

@@ -11,7 +11,7 @@ update this file in the same commit as the manifest, and state no number here th
 - Reference row (optimization tracks): none
 - Best-use tracks: white-circle, modal, baseten, firecrawl
 - Team lead: @manuareraa
-- Branch of the public fork that holds the final code: <!-- for example work -->
+- Branch of the public fork that holds the final code: receipts-day1
 
 ## What changed and why
 
