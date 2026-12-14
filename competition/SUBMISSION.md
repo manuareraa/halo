@@ -53,7 +53,7 @@ bash examples/grpo/environmental/receipts/run_train.sh
 shipped adapter and stops after the step-40 checkpoint (`checkpoint-40`). Start the rollout server first: the vLLM
 line is in the header of `run_train.sh`, and the script expects the repo at `/workspace`. The eval command in `submission.yaml`
 downloads the pinned eval data, serves the checkpoint on one GPU if no server is set, and scores 3 seeds
-(32 minutes for the trained model and 58 for the base model on one H100, from a fresh container); `SET=fresh` or `SET=fresh-mistral` scores the two fresh-item sets the same way, and `make_fresh.sh` writes new fresh items with your own model and key, then scores them. The writeup's "How to reproduce" covers both.
+(run times are in the writeup); `SET=fresh` or `SET=fresh-mistral` scores the two fresh-item sets the same way, and `make_fresh.sh` writes new fresh items with your own model and key, then scores them. The writeup's "How to reproduce" covers both.
 
 ## What it builds on
 
